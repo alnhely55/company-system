@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>نظام الشركة</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Tahoma,"Noto Sans Arabic",Arial,sans-serif;background:#f3f5f8;color:#1b2430;font-size:16px}
+header{background:#0f4c81;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:18px}nav{display:flex;overflow-x:auto;background:#fff;border-bottom:1px solid #dde3ea;position:sticky;top:0;z-index:5}
+nav button{flex:1;min-width:84px;padding:12px 6px;border:0;background:none;font:inherit;border-bottom:3px solid transparent;color:#455}
+nav button.on{border-color:#0f4c81;color:#0f4c81;font-weight:bold}
+main{padding:12px;max-width:900px;margin:auto}.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px #0001}
+input,select,textarea{width:100%;padding:10px;margin:4px 0 8px;border:1px solid #c5ced8;border-radius:8px;font:inherit;background:#fff}
+button.b{background:#0f4c81;color:#fff;border:0;padding:10px 16px;border-radius:8px;font:inherit;cursor:pointer}button.b.g{background:#667}button.b.r{background:#b3261e}button.b.ok{background:#1b7f3b}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}.row>*{margin:0}.sm{font-size:13px;color:#667}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #e6eaef;text-align:right;font-size:14px}
+.low{color:#b3261e;font-weight:bold}.err{color:#b3261e;margin:6px 0}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.line{display:grid;grid-template-columns:3fr 1fr 1fr auto;gap:6px;align-items:center}
+#sheet{display:none}
+@media print{body{background:#fff}header,nav,main,#toast{display:none!important}#sheet{display:block!important;padding:20px}}
+#sheet h1{margin:0 0 4px}#sheet table td,#sheet table th{border:1px solid #999;padding:6px}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:9}
+</style></head><body>
+<div id="app"></div><div id="sheet"></div><div id="toast"></div>
+<script>
+const SB=window.supabase.createClient("https://jczolyxjqgihpismfvkk.supabase.co","sb_publishable_ajjhV1m08tZrxmttikzM5w_ZunKpIKy");
+const $=s=>document.querySelector(s),app=$("#app");
+let me=null,tab="inv",cfg={company:"اسم الشركة"},cache={};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=n=>Number(n||0).toLocaleString("en",{maximumFractionDigits:2});
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2800)}
+function errTxt(e){return e&&e.message?e.message:String(e)}
+async function init(){const{data:{session}}=await SB.auth.getSession();if(!session)return loginView();await loadMe()}
+async function loadMe(){
+  const{data:{user}}=await SB.auth.getUser();
+  const{data:p}=await SB.from("profiles").select("*").eq("id",user.id).single();
+  me={...p,email:user.email};
+  if(!p||!p.approved)return pendingView();
+  const{data:s}=await SB.from("settings").select("*");(s||[]).forEach(r=>cfg[r.key]=r.value);
+  shell()}
+function loginView(msg){app.innerHTML=`<main><div class="card"><h2>نظام الشركة</h2>
+<label>الاسم (للتسجيل الجديد فقط)</label><input id="nm"><label>الإيميل</label><input id="em" type="email" dir="ltr"><label>كلمة السر (6 أحرف على الأقل)</label><input id="pw" type="password" dir="ltr">
+<div class="err" id="er">${esc(msg||"")}</div><div class="row"><button class="b" id="li">دخول</button><button class="b g" id="su">تسجيل حساب جديد</button></div>
+<p class="sm">أول حساب يتسجل يبقى المدير. باقي الحسابات بتستنى موافقة المدير.</p></div></main>`;
+  $("#li").onclick=async()=>{const{error}=await SB.auth.signInWithPassword({email:$("#em").value.trim(),password:$("#pw").value});error?$("#er").textContent="بيانات الدخول غلط أو الحساب مش موجود":loadMe()};
+  $("#su").onclick=async()=>{const{data,error}=await SB.auth.signUp({email:$("#em").value.trim(),password:$("#pw").value,options:{data:{name:$("#nm").value.trim()}}});if(error)return $("#er").textContent=errTxt(error);data.session?loadMe():$("#er").textContent="تم. سجل دخول."}}
+function pendingView(){app.innerHTML=`<main><div class="card"><h3>حسابك مستني موافقة المدير</h3><p>${esc(me.email)}</p><button class="b g" id="lo">خروج</button> <button class="b" onclick="loadMe()">تحديث</button></div></main>`;$("#lo").onclick=logout}
+async function logout(){await SB.auth.signOut();me=null;loginView()}
+function shell(){
+  const tabs=[["inv","الفواتير"],["cus","العملاء"],["itm","الأصناف والمخزن"],["att","الحضور"],["set","الإعدادات"]];
+  app.innerHTML=`<header><b>${esc(cfg.company)}</b><span class="sm" style="color:#cfe">${esc(me.name||me.email)} ${me.role=="admin"?"(مدير)":""} <a href="#" id="lo" style="color:#fff">خروج</a></span></header>
+<nav>${tabs.map(t=>`<button data-t="${t[0]}" class="${t[0]==tab?"on":""}">${t[1]}</button>`).join("")}</nav><main id="v"></main>`;
+  $("#lo").onclick=e=>{e.preventDefault();logout()};
+  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;shell()});
+  ({inv:invList,cus:cusView,itm:itmView,att:attView,set:setView})[tab]()}
+const V=h=>$("#v").innerHTML=h;
+async function pick(t,q){const{data,error}=await q;if(error){toast(errTxt(error));return[]}return data}
+/* customers */
+async function cusView(){
+  const d=await pick("c",SB.from("customers").select("*").order("name"));cache.cus=d;
+  V(`<div class="card"><h3>عميل جديد</h3><input id="n" placeholder="الاسم"><div class="grid2"><input id="p" placeholder="الموبايل"><input id="t" placeholder="الرقم الضريبي (اختياري)"></div><input id="a" placeholder="العنوان"><button class="b" id="s">حفظ</button></div>
+<div class="card"><input id="q" placeholder="بحث..."><table id="tb"></table></div>`);
+  const draw=()=>{const q=$("#q").value;$("#tb").innerHTML=d.filter(x=>(x.name+(x.phone||"")).includes(q)).map(x=>`<tr><td>${esc(x.name)}<div class="sm">${esc(x.phone||"")} ${esc(x.address||"")}</div></td><td><button class="b g" data-e="${x.id}">تعديل</button></td></tr>`).join("")||"<tr><td>لا يوجد</td></tr>";
+    document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const x=d.find(y=>y.id==b.dataset.e);const n=prompt("الاسم",x.name);if(n===null)return;const p=prompt("الموبايل",x.phone||"");SB.from("customers").update({name:n,phone:p}).eq("id",x.id).then(r=>r.error?toast(errTxt(r.error)):cusView())})};
+  $("#q").oninput=draw;draw();
+  $("#s").onclick=async()=>{if(!$("#n").value.trim())return toast("اكتب الاسم");const{error}=await SB.from("customers").insert({name:$("#n").value.trim(),phone:$("#p").value,tax_no:$("#t").value,address:$("#a").value});error?toast(errTxt(error)):(toast("تم الحفظ"),cusView())}}
+/* items */
+async function itmView(){
+  const d=await pick("i",SB.from("items").select("*").order("name"));cache.itm=d;
+  const tv=d.reduce((s,x)=>s+x.stock*x.cost,0);
+  V(`<div class="card"><h3>صنف جديد</h3><input id="n" placeholder="اسم الصنف"><div class="grid2"><input id="sk" placeholder="كود (اختياري)"><input id="u" placeholder="الوحدة" value="قطعة"></div><div class="grid2"><input id="pr" type="number" placeholder="سعر البيع"><input id="co" type="number" placeholder="سعر الشراء"></div><input id="st" type="number" placeholder="رصيد افتتاحي"><button class="b" id="s">حفظ</button></div>
+<div class="card"><div class="row"><b>المخزن (${d.length} صنف)</b><span class="sm">قيمة المخزون بسعر الشراء: ${num(tv)}</span></div><input id="q" placeholder="بحث..."><table id="tb"></table></div>`);
+  const draw=()=>{const q=$("#q").value;$("#tb").innerHTML="<tr><th>الصنف</th><th>الرصيد</th><th>بيع</th><th></th></tr>"+d.filter(x=>(x.name+(x.sku||"")).includes(q)).map(x=>`<tr><td>${esc(x.name)}<div class="sm">${esc(x.sku||"")}</div></td><td class="${x.stock<=0?"low":""}">${num(x.stock)} ${esc(x.unit)}</td><td>${num(x.price)}</td><td><button class="b g" data-e="${x.id}">تعديل</button></td></tr>`).join("");
+    document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const x=d.find(y=>y.id==b.dataset.e);const n=prompt("الاسم",x.name);if(n===null)return;const p=prompt("سعر البيع",x.price);if(p===null)return;const c=prompt("سعر الشراء",x.cost);if(c===null)return;const st=prompt("الرصيد (تعديل جرد)",x.stock);if(st===null)return;SB.from("items").update({name:n,price:+p,cost:+c,stock:+st}).eq("id",x.id).then(r=>r.error?toast(errTxt(r.error)):itmView())})};
+  $("#q").oninput=draw;draw();
+  $("#s").onclick=async()=>{if(!$("#n").value.trim())return toast("اكتب الاسم");const{error}=await SB.from("items").insert({name:$("#n").value.trim(),sku:$("#sk").value,unit:$("#u").value||"قطعة",price:+$("#pr").value||0,cost:+$("#co").value||0,stock:+$("#st").value||0});error?toast(errTxt(error)):(toast("تم الحفظ"),itmView())}}
+/* invoices */
+async function invList(){
+  const d=await pick("v",SB.from("invoices").select("*,customers(name)").order("created_at",{ascending:false}).limit(60));
+  V(`<div class="row" style="margin-bottom:10px"><button class="b ok" id="ns">+ فاتورة بيع</button><button class="b" id="np">+ فاتورة شراء</button></div>
+<div class="card"><table>${d.map(x=>`<tr><td>${x.type=="sale"?"بيع":"شراء"} #${x.number}<div class="sm">${x.inv_date} - ${esc(x.customers?.name||"بدون عميل")}</div></td><td>${num(x.total)}</td><td><button class="b g" data-v="${x.id}">عرض / PDF</button></td></tr>`).join("")||"<tr><td>مفيش فواتير لسه</td></tr>"}</table></div>`);
+  $("#ns").onclick=()=>invForm("sale");$("#np").onclick=()=>invForm("purchase");
+  document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>invShow(b.dataset.v))}
+async function invForm(type){
+  const[cus,itm]=await Promise.all([pick("c",SB.from("customers").select("id,name").order("name")),pick("i",SB.from("items").select("*").order("name"))]);
+  let lines=[];
+  V(`<div class="card"><h3>فاتورة ${type=="sale"?"بيع":"شراء"} جديدة</h3><label>${type=="sale"?"العميل":"المورد"}</label><select id="c"><option value="">بدون</option>${cus.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+<label>التاريخ</label><input id="d" type="date" value="${new Date().toISOString().slice(0,10)}"><div id="ls"></div><button class="b g" id="al">+ بند</button><label>ملاحظات</label><textarea id="nt" rows="2"></textarea>
+<h3>الإجمالي: <span id="tt">0</span></h3><div class="err" id="er"></div><div class="row"><button class="b ok" id="sv">حفظ الفاتورة</button><button class="b g" id="cn">إلغاء</button></div></div>`);
+  const draw=()=>{$("#ls").innerHTML=lines.map((l,i)=>`<div class="card"><select data-i="${i}" data-k="item">${'<option value="">صنف (اختار)</option>'+itm.map(x=>`<option value="${x.id}" ${l.item_id==x.id?"selected":""}>${esc(x.name)} (رصيد ${num(x.stock)})</option>`).join("")}</select>
+<div class="line"><input placeholder="الوصف" value="${esc(l.name)}" data-i="${i}" data-k="name"><input type="number" inputmode="decimal" value="${l.qty}" data-i="${i}" data-k="qty"><input type="number" inputmode="decimal" value="${l.price}" data-i="${i}" data-k="price"><button class="b r" data-x="${i}">×</button></div><div class="sm">الوصف / الكمية / السعر</div></div>`).join("");
+    $("#tt").textContent=num(lines.reduce((s,l)=>s+l.qty*l.price,0));
+    document.querySelectorAll("#ls [data-k]").forEach(e=>e.onchange=()=>{const l=lines[e.dataset.i],k=e.dataset.k;if(k=="item"){const x=itm.find(y=>y.id==e.value);l.item_id=x?x.id:null;if(x){l.name=x.name;l.price=type=="sale"?x.price:x.cost}draw()}else{l[k]=k=="name"?e.value:+e.value;$("#tt").textContent=num(lines.reduce((s,l)=>s+l.qty*l.price,0))}});
+    document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{lines.splice(b.dataset.x,1);draw()})};
+  $("#al").onclick=()=>{lines.push({item_id:null,name:"",qty:1,price:0});draw()};$("#al").click();
+  $("#cn").onclick=invList;
+  $("#sv").onclick=async()=>{const ls=lines.filter(l=>l.name.trim()&&l.qty>0);if(!ls.length)return $("#er").textContent="ضيف بند واحد على الأقل (اكتب الوصف والكمية)";
+    if(type=="sale"){for(const l of ls){const x=itm.find(y=>y.id==l.item_id);if(x&&x.stock<l.qty&&!confirm("الرصيد أقل من الكمية للصنف: "+x.name+". تكمل؟"))return}}
+    $("#sv").disabled=true;const{data,error}=await SB.rpc("create_invoice",{p_type:type,p_customer:$("#c").value||null,p_date:$("#d").value,p_notes:$("#nt").value,p_lines:ls});
+    if(error){$("#sv").disabled=false;return $("#er").textContent=errTxt(error)}toast("تم حفظ الفاتورة");invShow(data)}}
+async function invShow(id){
+  const{data:inv}=await SB.from("invoices").select("*,customers(*),invoice_lines(*)").eq("id",id).single();
+  const rows=inv.invoice_lines.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.name)}</td><td>${num(l.qty)}</td><td>${num(l.price)}</td><td>${num(l.qty*l.price)}</td></tr>`).join("");
+  const html=`<h1>${esc(cfg.company)}</h1><h2>فاتورة ${inv.type=="sale"?"بيع":"شراء"} رقم ${inv.number}</h2><p>التاريخ: ${inv.inv_date}<br>${inv.type=="sale"?"العميل":"المورد"}: ${esc(inv.customers?.name||"-")} ${esc(inv.customers?.phone||"")}</p>
+<table><tr><th>#</th><th>البيان</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${rows}<tr><th colspan="4">الإجمالي</th><th>${num(inv.total)}</th></tr></table><p>${esc(inv.notes||"")}</p>`;
+  $("#sheet").innerHTML=html;
+  V(`<div class="card">${html}</div><div class="row"><button class="b ok" id="pr">طباعة / حفظ PDF</button><button class="b g" id="bk">رجوع</button></div><p class="sm">في الموبايل: اضغط طباعة ثم اختار "حفظ كـ PDF".</p>`);
+  $("#pr").onclick=()=>window.print();$("#bk").onclick=invList}
+/* attendance */
+async function attView(){
+  const d=await pick("a",SB.from("attendance").select("*").order("ts",{ascending:false}).limit(60));
+  const names={};if(me.role=="admin"){(await pick("p",SB.from("profiles").select("id,name"))).forEach(p=>names[p.id]=p.name)}
+  const mine=d.filter(x=>x.user_id==me.id)[0];
+  V(`<div class="card"><h3>تسجيل حضور وانصراف</h3><p>آخر تسجيل ليك: ${mine?(mine.kind=="in"?"حضور":"انصراف")+" "+new Date(mine.ts).toLocaleString("ar-EG"):"لا يوجد"}</p><div class="row"><button class="b ok" id="i">تسجيل حضور</button><button class="b r" id="o">تسجيل انصراف</button></div></div>
+<div class="card"><table>${d.map(x=>`<tr><td>${me.role=="admin"?esc(names[x.user_id]||"")+" - ":""}${x.kind=="in"?"حضور":"انصراف"}</td><td>${new Date(x.ts).toLocaleString("ar-EG")}</td></tr>`).join("")}</table></div>`);
+  for(const k of["i","o"])$("#"+k).onclick=async()=>{const{error}=await SB.from("attendance").insert({kind:k=="i"?"in":"out"});error?toast(errTxt(error)):(toast("تم التسجيل"),attView())}}
+/* settings */
+async function setView(){
+  let h=`<div class="card"><h3>حسابي</h3><p>${esc(me.email)}</p></div>`;
+  if(me.role=="admin"){
+    const ps=await pick("p",SB.from("profiles").select("*").order("created_at"));
+    h+=`<div class="card"><h3>اسم الشركة (يظهر على الفاتورة)</h3><input id="co" value="${esc(cfg.company)}"><button class="b" id="sc">حفظ</button></div>
+<div class="card"><h3>المستخدمين</h3><table>${ps.map(p=>`<tr><td>${esc(p.name||"")}<div class="sm">${p.role=="admin"?"مدير":"موظف"}</div></td><td>${p.approved?"مفعّل":"مستني"}</td><td>${p.id==me.id?"":`<button class="b ${p.approved?"r":"ok"}" data-u="${p.id}" data-a="${!p.approved}">${p.approved?"إيقاف":"موافقة"}</button>`}</td></tr>`).join("")}</table></div>
+<div class="card"><h3>نسخة احتياطية</h3><p class="sm">نزّل ملف فيه كل البيانات واحتفظ به. للاسترجاع اختار الملف.</p><div class="row"><button class="b" id="bkp">تنزيل نسخة احتياطية</button></div><input type="file" id="rf" accept=".json"><button class="b r" id="rs">استرجاع من ملف</button></div>`}
+  V(h);if(me.role!="admin")return;
+  $("#sc").onclick=async()=>{const{error}=await SB.from("settings").upsert({key:"company",value:$("#co").value});error?toast(errTxt(error)):(cfg.company=$("#co").value,toast("تم"),shell())};
+  document.querySelectorAll("[data-u]").forEach(b=>b.onclick=async()=>{const{error}=await SB.from("profiles").update({approved:b.dataset.a=="true"}).eq("id",b.dataset.u);error?toast(errTxt(error)):setView()});
+  $("#bkp").onclick=backup;$("#rs").onclick=restore}
+const TABLES=["customers","items","invoices","invoice_lines","attendance","settings"];
+async function backup(){const out={version:1,at:new Date().toISOString()};for(const t of TABLES){out[t]=await pick(t,SB.from(t).select("*").order(t=="settings"?"key":"id"))}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:"application/json"}));a.download="backup-"+out.at.slice(0,10)+".json";a.click()}
+async function restore(){const f=$("#rf").files[0];if(!f)return toast("اختار ملف النسخة الأول");
+  if(!confirm("هيتم استرجاع البيانات من الملف (بيضيف ويحدّث السجلات الموجودة). متأكد؟"))return;
+  const o=JSON.parse(await f.text());for(const t of["customers","items","invoices","invoice_lines","settings"]){const rows=o[t]||[];for(let i=0;i<rows.length;i+=200){const{error}=await SB.from(t).upsert(rows.slice(i,i+200));if(error)return toast(t+": "+errTxt(error))}}
+  toast("تم الاسترجاع");setView()}
+SB.auth.onAuthStateChange(()=>{});init();
+</script></body></html>
