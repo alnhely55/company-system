@@ -214,11 +214,12 @@ ${withImg?`<div class="row" style="justify-content:flex-start;gap:8px;margin-top
       else if(k=="name"){if(Date.now()-(l.picked||0)<1000)return;l.name=e.value;if(withImg){const m=find(e.value);if(m){apply(l,m);setTimeout(draw,0)}else if(l.auto){l.image=null;l.auto=false;l.item_id=null;setTimeout(draw,0)}}}
       else{l[k]=+e.value;$("#tt").textContent=num(tot())}});
     document.querySelectorAll('#ls [data-k="name"]').forEach(e=>{const i=+e.dataset.i,box=$("#sg"+i);
-      e.oninput=()=>{const l=lines[i];l.name=e.value;const ws=nz(e.value).split(" ").filter(Boolean);if(!ws.length){box.style.display="none";return}
+      const sg=()=>{const l=lines[i];l.name=e.value;const ws=nz(e.value).split(" ").filter(Boolean);if(!ws.length){box.style.display="none";return}
         const m=itm.filter(x=>{const n=nz(x.name);return ws.every(w=>n.includes(w))}).slice(0,8);
-        if(!m.length||(m.length==1&&nz(m[0].name)==nz(e.value))){box.style.display="none";return}
+        if(!m.length){box.innerHTML=`<div class="sm" style="display:block">${itm.length?"مفيش صنف بالاسم ده في الأصناف. تقدر تكتب الاسم عادي، أو تضيف الصنف من \"الأصناف والمخزن\".":"مفيش أصناف متسجلة لسه. ضيف أصنافك (الاسم + السعر + صورة) من تبويب \"الأصناف والمخزن\" عشان تظهر هنا."}</div>`;box.style.display="block";return}if(m.length==1&&nz(m[0].name)==nz(e.value)){box.style.display="none";return}
         box.innerHTML=m.map(x=>`<div data-id="${x.id}">${x.image&&withImg?`<img class="th" style="width:34px;height:34px" src="${x.image}">`:""}<b>${esc(x.name)}</b> <span class="sm">${num(type=="purchase"?x.cost:x.price)} ج - رصيد ${num(x.stock)}</span></div>`).join("");box.style.display="block";
         box.querySelectorAll("[data-id]").forEach(d=>{d.onmousedown=ev=>ev.preventDefault();d.onclick=ev=>{ev.preventDefault();const x=byId(itm,d.dataset.id);l.image=null;l.auto=false;l.picked=Date.now();apply(l,x);l.price=type=="purchase"?x.cost:x.price;draw()}})};
+      e.oninput=sg;e.onkeyup=sg;e.addEventListener("compositionend",sg);
       e.onblur=()=>setTimeout(()=>{box.style.display="none"},350)});
     document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{lines.splice(b.dataset.x,1);draw()});
     document.querySelectorAll("[data-ri]").forEach(b=>b.onclick=()=>{lines[b.dataset.ri].image=null;lines[b.dataset.ri].auto=false;draw()});
@@ -419,4 +420,4 @@ async function restore(){const f=$("#rf").files[0];if(!f)return toast("اختا�
 init();
 
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{}))}
-</script><div style='text-align:center;color:#999;font-size:11px;padding:6px'>إصدار 3</div></body></html>
+</script><div style='text-align:center;color:#999;font-size:11px;padding:6px'>إصدار 4</div></body></html>
