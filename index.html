@@ -31,9 +31,9 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const num=n=>Number(n||0).toLocaleString("en",{maximumFractionDigits:2});
 function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2800)}
 function errTxt(e){return e&&e.message?e.message:String(e)}
-async function init(){const{data:{session}}=await SB.auth.getSession();if(!session)return loginView();await loadMe()}
+async function init(){try{const{data:{session}}=await SB.auth.getSession();if(!session)return loginView();await loadMe()}catch(e){await SB.auth.signOut().catch(()=>{});loginView()}}
 async function loadMe(){
-  const{data:{user}}=await SB.auth.getUser();
+  const{data:{user}}=await SB.auth.getUser();if(!user)throw new Error("no user");
   const{data:p}=await SB.from("profiles").select("*").eq("id",user.id).single();
   me={...p,email:user.email};
   if(!p||!p.approved)return pendingView();
