@@ -113,16 +113,21 @@ async function invShow(id){
 
 
 /* photo reading (Google Gemini, free tier) */
-const GM=["gemini-3.8-flash","gemini-3.6-flash"];
+const GM=["gemini-flash-latest","gemini-3.5-flash","gemini-3-flash-preview","gemini-3.1-flash-lite","gemini-flash-lite-latest","gemini-2.5-flash","gemini-2.5-flash-lite"];
 async function shrink(file){const url=URL.createObjectURL(file);const img=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=url});const k=Math.min(1,1800/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);return c.toDataURL("image/jpeg",0.85).split(",")[1]}
 async function geminiRead(b64,key){
   const prompt='الصورة دي فاتورة مكتوبة بخط اليد بالعربي. اقرأها وارجع JSON فقط بالشكل: {"customer":"اسم العميل بعد المطلوب من السيد","date":"YYYY-MM-DD أو فاضي","number":"رقم الفاتورة المطبوع أو فاضي","lines":[{"name":"اسم الصنف","qty":رقم العدد,"price":رقم الفئة (سعر الوحدة)}],"total":رقم الإجمالي لو مكتوب}. الأعمدة: الصنف، فئة = سعر الوحدة، عدد = الكمية، جنيه = إجمالي البند. الأرقام ممكن تكون هندية (٠١٢٣). لو حاجة مش واضحة سيبها فاضية ولا تخمن. تجاهل الصفوف الفاضية.';
-  let err="";for(const m of GM){
-    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:"image/jpeg",data:b64}}]}],generationConfig:{responseMimeType:"application/json",temperature:0}})});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok){err=(j.error&&j.error.message)||("HTTP "+r.status);if(r.status==404||r.status==400&&/model/i.test(err))continue;throw new Error(err)}
-    const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");try{return JSON.parse(t.replace(/^```json|```$/g,"").trim())}catch(e){throw new Error("الرد مش بصيغة مفهومة")}}
-  throw new Error(err||"فشل")}
+  const sl=ms=>new Promise(r=>setTimeout(r,ms));let list=GM.slice();
+  try{const lr=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:{"x-goog-api-key":key}});if(lr.ok){const lj=await lr.json();const ex=(lj.models||[]).filter(x=>(x.supportedGenerationMethods||[]).includes("generateContent")&&/flash/i.test(x.name)&&!/image|tts|live|audio|embed|thinking|robotics|computer|translate|omni/i.test(x.name)).map(x=>x.name.replace("models/",""));ex.sort((x,y)=>(/lite/.test(x)-/lite/.test(y))||(/preview|exp/.test(x)-/preview|exp/.test(y))||y.localeCompare(x));list=[...new Set([...ex,...GM.filter(g=>/latest/.test(g))])]}}catch(e){}
+  let err="";
+  for(let round=0;round<3;round++){
+    if(round){$("#ps").textContent="الخدمة مشغولة، بحاول تاني ("+round+"/2)...";await sl(4000*round)}
+    for(const m of list.slice(0,6)){
+      $("#ps").textContent="جاري القراءة... ("+m+")";
+      let r,j;try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:"image/jpeg",data:b64}}]}],generationConfig:{responseMimeType:"application/json",temperature:0}})});j=await r.json().catch(()=>({}))}catch(e){err="مشكلة اتصال: "+e.message;continue}
+      if(!r.ok){err=m+": "+((j.error&&j.error.message)||("HTTP "+r.status));if([400,404,429,500,502,503,504].includes(r.status)&&!/API key|permission|billing/i.test(err))continue;throw new Error(err)}
+      const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");try{return JSON.parse(t.replace(/^```json|```$/g,"").trim())}catch(e){err=m+": الرد مش بصيغة مفهومة";continue}}}
+  throw new Error("الخدمة مشغولة دلوقتي أو الموديل مش متاح. جرب كمان شوية. التفاصيل: "+(err||"فشل"))}
 function ocrCard(){
   const has=!!localStorage.getItem("gk");
   return `<div class="card"><h3>قراءة فاتورة من صورة</h3><p class="sm">الصورة بتتبعت من موبايلك مباشرة لـ Google Gemini (الباقة المجانية). جوجل ممكن تشوفها وتستخدمها لتحسين منتجاتها، وده اللي وافقت عليه. القراءة ممكن تغلط في الخط اليدوي، فبتظهر في فاتورة قابلة للتعديل قبل الحفظ.</p>
