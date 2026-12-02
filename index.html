@@ -418,5 +418,5 @@ async function restore(){const f=$("#rf").files[0];if(!f)return toast("اختا�
   await pull();toast("تم الاسترجاع");setView()}
 init();
 
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-</script></body></html>
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{}))}
+</script><div style='text-align:center;color:#999;font-size:11px;padding:6px'>إصدار 3</div></body></html>
