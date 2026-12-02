@@ -1,4 +1,4 @@
-const V="cs-v4";
+const V="cs-v5";
 const SHELL=["./","./index.html","./manifest.webmanifest","./icon.svg"];
 const CDN=["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2","https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"];
 self.addEventListener("install",e=>{e.waitUntil((async()=>{const c=await caches.open(V);await Promise.all(SHELL.concat(CDN).map(u=>c.add(u).catch(()=>{})));self.skipWaiting()})())});
