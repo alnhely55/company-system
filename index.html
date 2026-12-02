@@ -82,10 +82,10 @@ async function invList(){
 <div class="card"><table>${d.map(x=>`<tr><td>${x.type=="sale"?"بيع":"شراء"} #${x.number}<div class="sm">${x.inv_date} - ${esc(x.customers?.name||"بدون عميل")} ${x.payment_status=="credit"?"<b class=low>(آجل)</b>":""}</div></td><td>${num(x.total)}</td><td><button class="b g" data-v="${x.id}">عرض / PDF</button></td></tr>`).join("")||"<tr><td>مفيش فواتير لسه</td></tr>"}</table></div>`);
   $("#ns").onclick=()=>invForm("sale");$("#np").onclick=()=>invForm("purchase");
   document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>invShow(b.dataset.v))}
-async function invForm(type){
+async function invForm(type,pre){
   const[cus,itm]=await Promise.all([pick("c",SB.from("customers").select("id,name").order("name")),pick("i",SB.from("items").select("*").order("name"))]);
-  let lines=[];
-  V(`<div class="card"><h3>فاتورة ${type=="sale"?"بيع":"شراء"} جديدة</h3><label>${type=="sale"?"العميل":"المورد"}</label><select id="c"><option value="">بدون</option>${cus.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+  let lines=pre?pre.lines:[];
+  V(`${pre?`<div class="card" style="background:#fff7e0"><b>اتقرت من الصورة. راجع كل رقم واسم قبل الحفظ.</b>${pre.custName&&!pre.custId?`<div class="sm">العميل المقروء: ${esc(pre.custName)} (مش موجود في العملاء، ضيفه من تبويب العملاء أو اختار غيره)</div>`:""}</div>`:""}<div class="card"><h3>فاتورة ${type=="sale"?"بيع":"شراء"} جديدة</h3><label>${type=="sale"?"العميل":"المورد"}</label><select id="c"><option value="">بدون</option>${cus.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
 <label>الدفع</label><select id="pay"><option value="paid">نقدي (مدفوعة)</option><option value="credit">آجل</option></select><label>التاريخ</label><input id="d" type="date" value="${new Date().toISOString().slice(0,10)}"><div id="ls"></div><button class="b g" id="al">+ بند</button><label>ملاحظات</label><textarea id="nt" rows="2"></textarea>
 <h3>الإجمالي: <span id="tt">0</span></h3><div class="err" id="er"></div><div class="row"><button class="b ok" id="sv">حفظ الفاتورة</button><button class="b g" id="cn">إلغاء</button></div></div>`);
   const draw=()=>{$("#ls").innerHTML=lines.map((l,i)=>`<div class="card"><select data-i="${i}" data-k="item">${'<option value="">صنف (اختار)</option>'+itm.map(x=>`<option value="${x.id}" ${l.item_id==x.id?"selected":""}>${esc(x.name)} (رصيد ${num(x.stock)})</option>`).join("")}</select>
@@ -93,7 +93,7 @@ async function invForm(type){
     $("#tt").textContent=num(lines.reduce((s,l)=>s+l.qty*l.price,0));
     document.querySelectorAll("#ls [data-k]").forEach(e=>e.onchange=()=>{const l=lines[e.dataset.i],k=e.dataset.k;if(k=="item"){const x=itm.find(y=>y.id==e.value);l.item_id=x?x.id:null;if(x){l.name=x.name;l.price=type=="sale"?x.price:x.cost}draw()}else{l[k]=k=="name"?e.value:+e.value;$("#tt").textContent=num(lines.reduce((s,l)=>s+l.qty*l.price,0))}});
     document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{lines.splice(b.dataset.x,1);draw()})};
-  $("#al").onclick=()=>{lines.push({item_id:null,name:"",qty:1,price:0});draw()};$("#al").click();
+  $("#al").onclick=()=>{lines.push({item_id:null,name:"",qty:1,price:0});draw()};if(pre){if(pre.custId)$("#c").value=pre.custId;if(pre.date)$("#d").value=pre.date;if(pre.notes)$("#nt").value=pre.notes}lines.length?draw():$("#al").click();
   $("#cn").onclick=invList;
   $("#sv").onclick=async()=>{const ls=lines.filter(l=>l.name.trim()&&l.qty>0);if(!ls.length)return $("#er").textContent="ضيف بند واحد على الأقل (اكتب الوصف والكمية)";
     if(type=="sale"){for(const l of ls){const x=itm.find(y=>y.id==l.item_id);if(x&&x.stock<l.qty&&!confirm("الرصيد أقل من الكمية للصنف: "+x.name+". تكمل؟"))return}}
@@ -111,6 +111,34 @@ async function invShow(id){
   V(`<div class="card">${html}</div><div class="row"><button class="b ok" id="pr">طباعة / حفظ PDF</button><button class="b ${inv.payment_status=="credit"?"":"g"}" id="pm">${inv.payment_status=="credit"?"تم السداد":"تحويل لآجل"}</button><button class="b g" id="bk">رجوع</button></div><p class="sm">في الموبايل: اضغط طباعة ثم اختار "حفظ كـ PDF".</p>`);
   $("#pr").onclick=()=>window.print();$("#bk").onclick=invList;$("#pm").onclick=async()=>{const{error}=await SB.from("invoices").update({payment_status:inv.payment_status=="credit"?"paid":"credit"}).eq("id",inv.id);error?toast(errTxt(error)):invShow(inv.id)}}
 
+
+/* photo reading (Google Gemini, free tier) */
+const GM=["gemini-3.8-flash","gemini-3.6-flash"];
+async function shrink(file){const url=URL.createObjectURL(file);const img=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=url});const k=Math.min(1,1800/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);return c.toDataURL("image/jpeg",0.85).split(",")[1]}
+async function geminiRead(b64,key){
+  const prompt='الصورة دي فاتورة مكتوبة بخط اليد بالعربي. اقرأها وارجع JSON فقط بالشكل: {"customer":"اسم العميل بعد المطلوب من السيد","date":"YYYY-MM-DD أو فاضي","number":"رقم الفاتورة المطبوع أو فاضي","lines":[{"name":"اسم الصنف","qty":رقم العدد,"price":رقم الفئة (سعر الوحدة)}],"total":رقم الإجمالي لو مكتوب}. الأعمدة: الصنف، فئة = سعر الوحدة، عدد = الكمية، جنيه = إجمالي البند. الأرقام ممكن تكون هندية (٠١٢٣). لو حاجة مش واضحة سيبها فاضية ولا تخمن. تجاهل الصفوف الفاضية.';
+  let err="";for(const m of GM){
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:prompt},{inlineData:{mimeType:"image/jpeg",data:b64}}]}],generationConfig:{responseMimeType:"application/json",temperature:0}})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){err=(j.error&&j.error.message)||("HTTP "+r.status);if(r.status==404||r.status==400&&/model/i.test(err))continue;throw new Error(err)}
+    const t=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");try{return JSON.parse(t.replace(/^```json|```$/g,"").trim())}catch(e){throw new Error("الرد مش بصيغة مفهومة")}}
+  throw new Error(err||"فشل")}
+function ocrCard(){
+  const has=!!localStorage.getItem("gk");
+  return `<div class="card"><h3>قراءة فاتورة من صورة</h3><p class="sm">الصورة بتتبعت من موبايلك مباشرة لـ Google Gemini (الباقة المجانية). جوجل ممكن تشوفها وتستخدمها لتحسين منتجاتها، وده اللي وافقت عليه. القراءة ممكن تغلط في الخط اليدوي، فبتظهر في فاتورة قابلة للتعديل قبل الحفظ.</p>
+${has?`<button class="b g" id="ck">تغيير مفتاح Gemini</button>`:`<label>مفتاح Gemini (بيتخزن على الموبايل ده بس)</label><input id="gk" type="password" dir="ltr" placeholder="الصق المفتاح هنا"><button class="b" id="sk2">حفظ المفتاح</button><p class="sm">من aistudio.google.com/apikey بحسابك على جوجل.</p>`}
+<label>صورة الفاتورة</label><input type="file" id="ph" accept="image/*"><select id="pt"><option value="sale">فاتورة بيع</option><option value="purchase">فاتورة شراء</option></select><button class="b ok" id="rd">اقرأ الصورة</button><div id="ps" class="sm"></div></div>`}
+function ocrBind(){
+  const sk=$("#sk2");if(sk)sk.onclick=()=>{const k=$("#gk").value.trim();if(k.length<20)return toast("المفتاح غلط");localStorage.setItem("gk",k);impView()};
+  const ck=$("#ck");if(ck)ck.onclick=()=>{localStorage.removeItem("gk");impView()};
+  $("#rd").onclick=async()=>{const k=localStorage.getItem("gk");if(!k)return toast("ضيف المفتاح الأول");const f=$("#ph").files[0];if(!f)return toast("اختار صورة");
+    const ty=$("#pt").value;$("#rd").disabled=true;$("#ps").textContent="جاري القراءة...";
+    try{const o=await geminiRead(await shrink(f),k);const[cus,itm]=await Promise.all([pick("c",SB.from("customers").select("id,name")),pick("i",SB.from("items").select("id,name"))]);
+      const cm=new Map(cus.map(c=>[nz(c.name),c])),im=new Map(itm.map(c=>[nz(c.name),c]));const cn=String(o.customer||"").trim(),c=cm.get(nz(cn));
+      const lines=(o.lines||[]).map(l=>{const nm=String(l.name||"").trim(),it=im.get(nz(nm));return{item_id:it?it.id:null,name:nm,qty:toN(l.qty)||1,price:toN(l.price)||0}}).filter(l=>l.name);
+      if(!lines.length){$("#rd").disabled=false;return $("#ps").textContent="مقدرتش أقرا بنود. جرب صورة أوضح."}
+      const pre={lines,custId:c?c.id:null,custName:cn,date:/^\d{4}-\d{2}-\d{2}$/.test(o.date||"")?o.date:null,notes:"مقروءة من صورة"+(o.number?" - رقم "+o.number:"")+(o.total?" - الإجمالي المكتوب "+o.total:"")};
+      invForm(ty,pre)}catch(e){$("#rd").disabled=false;$("#ps").textContent="فشلت القراءة: "+errTxt(e)}}}
 /* import */
 const nz=h=>String(h??"").trim().toLowerCase().replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/\s+/g," ");
 const SPEC={
@@ -137,8 +165,8 @@ function impView(){
   V(`<div class="card"><h3>استيراد من Excel / CSV</h3><p class="sm">الملف بيتقرا على موبايلك نفسه ومبيتبعتش لأي خدمة. هتشوف معاينة قبل ما يتسجل أي حاجة.</p>
 <label>نوع البيانات</label><select id="ty"><option value="items">أصناف</option><option value="customers">عملاء</option><option value="invoices">فواتير</option></select>
 <input type="file" id="fl" accept=".xlsx,.xls,.csv"><button class="b g" id="tp">تحميل نموذج Excel للنوع ده</button></div><div id="pv"></div>
-<div class="card sm">الأعمدة المقبولة: الأصناف (الصنف، الكود، الوحدة، سعر البيع، سعر الشراء، الرصيد) | العملاء (الاسم، الموبايل، العنوان، الرقم الضريبي) | الفواتير (رقم الفاتورة، النوع بيع/شراء، التاريخ، العميل، الصنف، الكمية، السعر، الدفع نقدي/آجل (اختياري)؛ كل صف = بند، والبنود بنفس رقم الفاتورة بتتجمع في فاتورة واحدة). ملفات PDF والصور مش مدعومة هنا.</div>`);
-  $("#tp").onclick=()=>{const t=$("#ty").value,wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(SAMPLE[t]),"Sheet1");XLSX.writeFile(wb,"نموذج-"+TNAME[t]+".xlsx")};
+${ocrCard()}<div class="card sm">الأعمدة المقبولة: الأصناف (الصنف، الكود، الوحدة، سعر البيع، سعر الشراء، الرصيد) | العملاء (الاسم، الموبايل، العنوان، الرقم الضريبي) | الفواتير (رقم الفاتورة، النوع بيع/شراء، التاريخ، العميل، الصنف، الكمية، السعر، الدفع نقدي/آجل (اختياري)؛ كل صف = بند، والبنود بنفس رقم الفاتورة بتتجمع في فاتورة واحدة). ملفات PDF والصور مش مدعومة هنا.</div>`);
+  ocrBind();$("#tp").onclick=()=>{const t=$("#ty").value,wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(SAMPLE[t]),"Sheet1");XLSX.writeFile(wb,"نموذج-"+TNAME[t]+".xlsx")};
   $("#fl").onchange=async e=>{const f=e.target.files[0];if(f)await impFile(f,$("#ty").value)};$("#ty").onchange=()=>{$("#pv").innerHTML="";$("#fl").value=""}}
 async function impFile(f,type){
   let aoa;try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true,raw:/\.csv$/i.test(f.name)});aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true})}catch(e){return $("#pv").innerHTML=`<div class="card err">مقدرتش أقرا الملف. لازم يكون Excel أو CSV.</div>`}
