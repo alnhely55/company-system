@@ -141,7 +141,7 @@ function impView(){
   $("#tp").onclick=()=>{const t=$("#ty").value,wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(SAMPLE[t]),"Sheet1");XLSX.writeFile(wb,"نموذج-"+TNAME[t]+".xlsx")};
   $("#fl").onchange=async e=>{const f=e.target.files[0];if(f)await impFile(f,$("#ty").value)};$("#ty").onchange=()=>{$("#pv").innerHTML="";$("#fl").value=""}}
 async function impFile(f,type){
-  let aoa;try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true})}catch(e){return $("#pv").innerHTML=`<div class="card err">مقدرتش أقرا الملف. لازم يكون Excel أو CSV.</div>`}
+  let aoa;try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true,raw:/\.csv$/i.test(f.name)});aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true})}catch(e){return $("#pv").innerHTML=`<div class="card err">مقدرتش أقرا الملف. لازم يكون Excel أو CSV.</div>`}
   const{rows,miss}=mapRows(type,aoa);
   if(miss.length)return $("#pv").innerHTML=`<div class="card err">أعمدة ناقصة في الملف: ${miss.join("، ")}. حمّل النموذج وطابق عناوين الأعمدة.</div>`;
   const[cus,itm,invs]=await Promise.all([pick("c",SB.from("customers").select("id,name")),pick("i",SB.from("items").select("id,name")),type=="invoices"?pick("v",SB.from("invoices").select("type,notes")):[]]);
