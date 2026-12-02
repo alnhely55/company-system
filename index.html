@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>نظام الشركة</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Tahoma,"Noto Sans Arabic",Arial,sans-serif;background:#f3f5f8;color:#1b2430;font-size:16px}
 header{background:#0f4c81;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
@@ -18,7 +19,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px so
 .line{display:grid;grid-template-columns:3fr 1fr 1fr auto;gap:6px;align-items:center}
 #sheet{display:none}
 @media print{body{background:#fff}header,nav,main,#toast{display:none!important}#sheet{display:block!important;padding:20px}}
-#sheet h1{margin:0 0 4px}#sheet table td,#sheet table th{border:1px solid #999;padding:6px}
+.ihead{display:flex;justify-content:space-between;align-items:center}.ibox{border:2px solid #333;border-radius:8px;padding:6px 18px;text-align:center;font-size:20px}.ino{color:#c0264a;font-size:26px;font-weight:bold}.ico{font-size:13px;color:#555;margin-top:4px}.itb td{height:28px}.itb td,.itb th{border:1px solid #666!important;text-align:center}.itb th{background:#e8e8e8}#sheet h1{margin:0 0 4px}#sheet table td,#sheet table th{border:1px solid #999;padding:6px}
 #toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:9}
 </style></head><body>
 <div id="app"></div><div id="sheet"></div><div id="toast"></div>
@@ -47,12 +48,12 @@ function loginView(msg){app.innerHTML=`<main><div class="card"><h2>نظام ال
 function pendingView(){app.innerHTML=`<main><div class="card"><h3>حسابك مستني موافقة المدير</h3><p>${esc(me.email)}</p><button class="b g" id="lo">خروج</button> <button class="b" onclick="loadMe()">تحديث</button></div></main>`;$("#lo").onclick=logout}
 async function logout(){await SB.auth.signOut();me=null;loginView()}
 function shell(){
-  const tabs=[["inv","الفواتير"],["cus","العملاء"],["itm","الأصناف والمخزن"],["att","الحضور"],["set","الإعدادات"]];
+  const tabs=[["inv","الفواتير"],["cus","العملاء"],["itm","الأصناف والمخزن"],["att","الحضور"],["imp","استيراد"],["set","الإعدادات"]];
   app.innerHTML=`<header><b>${esc(cfg.company)}</b><span class="sm" style="color:#cfe">${esc(me.name||me.email)} ${me.role=="admin"?"(مدير)":""} <a href="#" id="lo" style="color:#fff">خروج</a></span></header>
 <nav>${tabs.map(t=>`<button data-t="${t[0]}" class="${t[0]==tab?"on":""}">${t[1]}</button>`).join("")}</nav><main id="v"></main>`;
   $("#lo").onclick=e=>{e.preventDefault();logout()};
   document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;shell()});
-  ({inv:invList,cus:cusView,itm:itmView,att:attView,set:setView})[tab]()}
+  ({inv:invList,cus:cusView,itm:itmView,att:attView,imp:impView,set:setView})[tab]()}
 const V=h=>$("#v").innerHTML=h;
 async function pick(t,q){const{data,error}=await q;if(error){toast(errTxt(error));return[]}return data}
 /* customers */
@@ -100,12 +101,79 @@ async function invForm(type){
     if(error){$("#sv").disabled=false;return $("#er").textContent=errTxt(error)}toast("تم حفظ الفاتورة");invShow(data)}}
 async function invShow(id){
   const{data:inv}=await SB.from("invoices").select("*,customers(*),invoice_lines(*)").eq("id",id).single();
-  const rows=inv.invoice_lines.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.name)}</td><td>${num(l.qty)}</td><td>${num(l.price)}</td><td>${num(l.qty*l.price)}</td></tr>`).join("");
-  const html=`<h1>${esc(cfg.company)}</h1><h2>فاتورة ${inv.type=="sale"?"بيع":"شراء"} رقم ${inv.number}</h2><p>التاريخ: ${inv.inv_date}<br>${inv.type=="sale"?"العميل":"المورد"}: ${esc(inv.customers?.name||"-")} ${esc(inv.customers?.phone||"")}</p>
-<table><tr><th>#</th><th>البيان</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${rows}<tr><th colspan="4">الإجمالي</th><th>${num(inv.total)}</th></tr></table><p>${esc(inv.notes||"")}</p>`;
+  const rows=inv.invoice_lines.map((l,i)=>`<tr><td>${i+1}</td><td>${num(l.qty*l.price)}</td><td>${num(l.qty)}</td><td>${num(l.price)}</td><td style="text-align:right">${esc(l.name)}</td></tr>`).join("");
+  const dp=String(inv.inv_date).split("-").reverse().join("/");
+  const html=`<div class="ihead"><div class="ibox"><b>فاتورة</b><br><span style="letter-spacing:2px">FATOURA</span></div><div class="ino">${inv.number}</div></div>
+<div class="ico">${esc(cfg.company)} ${inv.type=="purchase"?"(فاتورة شراء)":""}</div>
+<p style="margin:6px 0"><b>تحريرا في:</b> ${dp}</p><p style="margin:6px 0 10px"><b>${inv.type=="sale"?"المطلوب من السيد":"المورد"}:</b> ${esc(inv.customers?.name||"........")} ${esc(inv.customers?.phone||"")}</p>
+<table class="itb"><tr><th style="width:36px">م</th><th style="width:90px">جنيه</th><th style="width:70px">عدد</th><th style="width:80px">فئة</th><th>الصنف</th></tr>${rows}<tr><th></th><th>${num(inv.total)}</th><th colspan="3" style="text-align:right">الإجمالي</th></tr></table><p>${esc(inv.notes||"")}</p>`;
   $("#sheet").innerHTML=html;
   V(`<div class="card">${html}</div><div class="row"><button class="b ok" id="pr">طباعة / حفظ PDF</button><button class="b g" id="bk">رجوع</button></div><p class="sm">في الموبايل: اضغط طباعة ثم اختار "حفظ كـ PDF".</p>`);
   $("#pr").onclick=()=>window.print();$("#bk").onclick=invList}
+
+/* import */
+const nz=h=>String(h??"").trim().toLowerCase().replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/\s+/g," ");
+const SPEC={
+ items:{name:["الصنف","اسم الصنف","الاسم","البيان","name"],sku:["الكود","كود","sku"],unit:["الوحدة","unit"],price:["سعر البيع","السعر","فئة","price"],cost:["سعر الشراء","التكلفة","cost"],stock:["الرصيد","الرصيد الافتتاحي","الكمية","stock"]},
+ customers:{name:["الاسم","العميل","اسم العميل","المورد","name"],phone:["الموبايل","التليفون","الهاتف","phone"],address:["العنوان","address"],tax:["الرقم الضريبي","tax"]},
+ invoices:{inv:["رقم الفاتورة","الفاتورة","رقم","invoice"],type:["النوع","نوع الفاتورة","type"],date:["التاريخ","date"],cust:["العميل","المورد","اسم العميل","المطلوب من السيد","customer"],name:["الصنف","اسم الصنف","البيان","name"],qty:["الكمية","العدد","عدد","qty"],price:["السعر","فئة","سعر الوحدة","price"],notes:["ملاحظات","notes"]}};
+const SAMPLE={items:[["الصنف","الكود","الوحدة","سعر البيع","سعر الشراء","الرصيد"],["ممسحة صناعية","M1","قطعة",100,70,10]],customers:[["الاسم","الموبايل","العنوان","الرقم الضريبي"],["شركة المجموعة العربية","01000000000","القاهرة",""]],invoices:[["رقم الفاتورة","النوع","التاريخ","العميل","الصنف","الكمية","السعر"],[1,"بيع","2026-12-01","شركة المجموعة العربية","ممسحة صناعية",5,150],[1,"بيع","2026-12-01","شركة المجموعة العربية","مقشة",2,250]]};
+const TNAME={items:"الأصناف",customers:"العملاء",invoices:"الفواتير"};
+function mapRows(type,aoa){
+  if(!aoa.length)return{rows:[],miss:["الملف فاضي"]};
+  const hdr=aoa[0].map(nz),spec=SPEC[type],col={};
+  for(const k in spec){const i=hdr.findIndex(h=>spec[k].map(nz).includes(h));if(i>=0)col[k]=i}
+  const req={items:["name"],customers:["name"],invoices:["name","qty","price"]}[type];
+  const miss=req.filter(k=>!(k in col)).map(k=>spec[k][0]);
+  const rows=aoa.slice(1).filter(r=>r.some(c=>String(c).trim()!=="")).map((r,i)=>{const o={_n:i+2};for(const k in col)o[k]=r[col[k]];return o});
+  return{rows,miss}}
+const toN=v=>{const n=parseFloat(String(v).replace(/[,\s]/g,"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)));return isNaN(n)?NaN:n};
+function toDate(v){const t=new Date().toISOString().slice(0,10);if(v instanceof Date&&!isNaN(v))return new Date(v.getTime()+12*3600e3).toISOString().slice(0,10);
+  const s=String(v??"").trim();if(!s)return t;if(/^\d{4}-\d{1,2}-\d{1,2}/.test(s)){const[y,m,d]=s.slice(0,10).split("-");return`${y}-${m.padStart(2,"0")}-${d.padStart(2,"0")}`}
+  const m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;return t}
+let IMP=null;
+function impView(){
+  IMP=null;
+  V(`<div class="card"><h3>استيراد من Excel / CSV</h3><p class="sm">الملف بيتقرا على موبايلك نفسه ومبيتبعتش لأي خدمة. هتشوف معاينة قبل ما يتسجل أي حاجة.</p>
+<label>نوع البيانات</label><select id="ty"><option value="items">أصناف</option><option value="customers">عملاء</option><option value="invoices">فواتير</option></select>
+<input type="file" id="fl" accept=".xlsx,.xls,.csv"><button class="b g" id="tp">تحميل نموذج Excel للنوع ده</button></div><div id="pv"></div>
+<div class="card sm">الأعمدة المقبولة: الأصناف (الصنف، الكود، الوحدة، سعر البيع، سعر الشراء، الرصيد) | العملاء (الاسم، الموبايل، العنوان، الرقم الضريبي) | الفواتير (رقم الفاتورة، النوع بيع/شراء، التاريخ، العميل، الصنف، الكمية، السعر؛ كل صف = بند، والبنود بنفس رقم الفاتورة بتتجمع في فاتورة واحدة). ملفات PDF والصور مش مدعومة هنا.</div>`);
+  $("#tp").onclick=()=>{const t=$("#ty").value,wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(SAMPLE[t]),"Sheet1");XLSX.writeFile(wb,"نموذج-"+TNAME[t]+".xlsx")};
+  $("#fl").onchange=async e=>{const f=e.target.files[0];if(f)await impFile(f,$("#ty").value)};$("#ty").onchange=()=>{$("#pv").innerHTML="";$("#fl").value=""}}
+async function impFile(f,type){
+  let aoa;try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:true})}catch(e){return $("#pv").innerHTML=`<div class="card err">مقدرتش أقرا الملف. لازم يكون Excel أو CSV.</div>`}
+  const{rows,miss}=mapRows(type,aoa);
+  if(miss.length)return $("#pv").innerHTML=`<div class="card err">أعمدة ناقصة في الملف: ${miss.join("، ")}. حمّل النموذج وطابق عناوين الأعمدة.</div>`;
+  const[cus,itm,invs]=await Promise.all([pick("c",SB.from("customers").select("id,name")),pick("i",SB.from("items").select("id,name")),type=="invoices"?pick("v",SB.from("invoices").select("type,notes")):[]]);
+  const cm=new Map(cus.map(c=>[nz(c.name),c])),im=new Map(itm.map(c=>[nz(c.name),c]));
+  const errs=[];let plan={type,list:[]},h="";
+  if(type=="items"){const seen=new Set();for(const r of rows){const n=String(r.name).trim();if(!n){errs.push(`صف ${r._n}: الاسم فاضي`);continue}if(seen.has(nz(n))){errs.push(`صف ${r._n}: صنف مكرر في الملف (${n})`);continue}seen.add(nz(n));
+      plan.list.push({row:{name:n,sku:String(r.sku??"").trim(),unit:String(r.unit||"").trim()||"قطعة",price:toN(r.price)||0,cost:toN(r.cost)||0,stock:toN(r.stock)||0},ex:im.get(nz(n))})}
+    h=`<p>جديد: <b>${plan.list.filter(x=>!x.ex).length}</b> | موجود (هيتحدث السعر فقط بدون تغيير الرصيد): <b>${plan.list.filter(x=>x.ex).length}</b></p><table>${plan.list.slice(0,30).map(x=>`<tr><td>${esc(x.row.name)}</td><td>${num(x.row.price)} / ${num(x.row.cost)}</td><td>${x.ex?"تحديث":"جديد، رصيد "+num(x.row.stock)}</td></tr>`).join("")}</table>`}
+  else if(type=="customers"){const seen=new Set();for(const r of rows){const n=String(r.name).trim();if(!n){errs.push(`صف ${r._n}: الاسم فاضي`);continue}if(seen.has(nz(n))||cm.has(nz(n))){errs.push(`صف ${r._n}: عميل موجود بالفعل (${n}) - اتخطى`);continue}seen.add(nz(n));plan.list.push({row:{name:n,phone:String(r.phone??"").trim(),address:String(r.address??"").trim(),tax_no:String(r.tax??"").trim()}})}
+    h=`<p>عملاء جدد: <b>${plan.list.length}</b></p><table>${plan.list.slice(0,30).map(x=>`<tr><td>${esc(x.row.name)}</td><td>${esc(x.row.phone)}</td></tr>`).join("")}</table>`}
+  else{const done=new Set(invs.map(v=>{const m=(v.notes||"").match(/رقم أصلي (\S+)/);return m?v.type+"|"+m[1]:null}).filter(Boolean));const g=new Map();
+    for(const r of rows){const nm=String(r.name).trim(),q=toN(r.qty),p=toN(r.price);if(!nm||!(q>0)||isNaN(p)||p<0){errs.push(`صف ${r._n}: بند ناقص أو غلط (الصنف/الكمية/السعر)`);continue}
+      const type2=/شراء|مشتر|purchase/i.test(String(r.type||""))?"purchase":"sale",date=toDate(r.date),cust=String(r.cust||"").trim(),no=String(r.inv??"").trim();const key=no?type2+"|"+no:[type2,date,cust].join("|");
+      if(!g.has(key))g.set(key,{type:type2,date,cust,no,notes:String(r.notes||"").trim(),lines:[],skip:no&&done.has(type2+"|"+no)});g.get(key).lines.push({name:nm,qty:q,price:p,item:im.get(nz(nm))})}
+    plan.list=[...g.values()];const act=plan.list.filter(x=>!x.skip);
+    h=`<p>فواتير هتتسجل: <b>${act.length}</b> | اتخطى (مستوردة قبل كده): <b>${plan.list.length-act.length}</b></p><p class="sm">الأصناف المطابقة بالاسم بس هي اللي بتأثر على المخزن. بند بدون صنف مطابق بيتسجل في الفاتورة من غير تأثير على المخزن. العميل مش موجود بيتضاف تلقائي.</p><table>${plan.list.slice(0,30).map(x=>{const tot=x.lines.reduce((s,l)=>s+l.qty*l.price,0),un=x.lines.filter(l=>!l.item).length;return`<tr><td>${x.type=="sale"?"بيع":"شراء"} ${esc(x.no)}<div class="sm">${x.date} - ${esc(x.cust||"بدون عميل")}${x.cust&&!cm.has(nz(x.cust))?" (عميل جديد)":""}</div></td><td>${x.lines.length} بند${un?`<div class="sm">${un} بدون صنف مطابق</div>`:""}</td><td>${num(tot)}</td><td>${x.skip?"مكررة":""}</td></tr>`}).join("")}</table>`}
+  const n=type=="invoices"?plan.list.filter(x=>!x.skip).length:plan.list.length;
+  $("#pv").innerHTML=`<div class="card"><h3>معاينة (${TNAME[type]})</h3>${h}${plan.list.length>30?`<p class="sm">معروض أول 30 فقط</p>`:""}${errs.length?`<div class="err">تم تخطي ${errs.length}:<br>${errs.slice(0,8).map(esc).join("<br>")}</div>`:""}<div class="row"><button class="b ok" id="cf" ${n?"":"disabled"}>تأكيد وتسجيل (${n})</button><button class="b g" id="cx">إلغاء</button></div><div id="pg" class="sm"></div></div>`;
+  $("#cx").onclick=impView;$("#cf").onclick=()=>impRun(plan,cm,im)}
+async function impRun(plan,cm,im){
+  $("#cf").disabled=true;const pg=t=>$("#pg").textContent=t;let ok=0,bad=[];
+  try{
+  if(plan.type=="items"){const nw=plan.list.filter(x=>!x.ex).map(x=>x.row);for(let i=0;i<nw.length;i+=100){const{error}=await SB.from("items").insert(nw.slice(i,i+100));if(error)throw error;ok+=Math.min(100,nw.length-i)}
+    for(const x of plan.list.filter(x=>x.ex)){const u={};if(x.row.price)u.price=x.row.price;if(x.row.cost)u.cost=x.row.cost;if(!Object.keys(u).length)continue;const{error}=await SB.from("items").update(u).eq("id",x.ex.id);if(error)throw error;ok++}}
+  else if(plan.type=="customers"){const nw=plan.list.map(x=>x.row);for(let i=0;i<nw.length;i+=100){const{error}=await SB.from("customers").insert(nw.slice(i,i+100));if(error)throw error;ok+=Math.min(100,nw.length-i)}}
+  else{const act=plan.list.filter(x=>!x.skip);let k=0;for(const x of act){k++;pg(`جاري التسجيل ${k} من ${act.length}...`);let cid=null;
+      if(x.cust){const c=cm.get(nz(x.cust));if(c)cid=c.id;else{const{data,error}=await SB.from("customers").insert({name:x.cust}).select("id").single();if(error){bad.push(x.no+": "+errTxt(error));continue}cid=data.id;cm.set(nz(x.cust),data)}}
+      const notes=["مستورد",x.no?"رقم أصلي "+x.no:"",x.notes].filter(Boolean).join(" - ");
+      const{error}=await SB.rpc("create_invoice",{p_type:x.type,p_customer:cid,p_date:x.date,p_notes:notes,p_lines:x.lines.map(l=>({item_id:l.item?l.item.id:null,name:l.name,qty:l.qty,price:l.price}))});
+      if(error)bad.push(x.no+": "+errTxt(error));else ok++}}
+  }catch(e){bad.push(errTxt(e))}
+  $("#pv").innerHTML=`<div class="card"><h3>${bad.length?"خلص مع مشاكل":"تم الاستيراد"}</h3><p>اتسجل: <b>${ok}</b></p>${bad.length?`<div class="err">فشل: ${bad.slice(0,8).map(esc).join("<br>")}</div>`:""}</div>`}
 /* attendance */
 async function attView(){
   const d=await pick("a",SB.from("attendance").select("*").order("ts",{ascending:false}).limit(60));
