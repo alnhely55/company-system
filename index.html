@@ -187,11 +187,17 @@ function itmView(){RR=itmView;const d=arSort(L.items,"name");const tv=d.reduce((
   $("#q").oninput=draw;draw();
   $("#s").onclick=async()=>{if(!$("#n").value.trim())return toast("اكتب الاسم");await itmAdd({name:$("#n").value.trim(),sku:$("#sk").value,unit:$("#u").value||"قطعة",price:+$("#pr").value||0,cost:+$("#co").value||0,stock:+$("#st").value||0});toast("تم الحفظ");itmView()}}
 /* invoices */
-function invList(){RR=invList;const cm=new Map(L.customers.map(c=>[String(c.id),c]));const d=[...L.invoices].sort(tDesc).slice(0,150);
+function invList(){RR=invList;const cm=new Map(L.customers.map(c=>[String(c.id),c]));const all=[...L.invoices].sort(tDesc);
   V(`<div class="row" style="margin-bottom:10px"><button class="b ok" id="ns">+ فاتورة بيع</button><button class="b" id="np">+ فاتورة شراء</button></div>
-<div class="card"><table>${d.map(x=>`<tr><td>${x.pending?"⏳ ":""}${x.type=="sale"?"بيع":"شراء"} #${x.number}${x.pending?" (رقم مؤقت)":""}<div class="sm">${x.inv_date} - ${esc(cm.get(String(x.customer_id))?.name||"بدون عميل")} ${x.payment_status=="credit"?"<b class=low>(آجل)</b>":""}</div></td><td>${num(x.total)}</td><td><button class="b g" data-v="${x.id}">عرض / PDF</button></td></tr>`).join("")||"<tr><td>مفيش فواتير لسه</td></tr>"}</table></div>`);
-  $("#ns").onclick=()=>invForm("sale");$("#np").onclick=()=>invForm("purchase");
-  document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>invShow(b.dataset.v))}
+<div class="card"><input id="sq" type="search" inputmode="search" placeholder="بحث: رقم الفاتورة أو اسم العميل/الشركة"><div id="sr" class="sm"></div><table id="tb"></table></div>`);
+  const draw=()=>{const raw=$("#sq").value.trim(),q=nz(raw.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)));let d=all;
+    if(q){d=all.filter(x=>{const cn=nz(cm.get(String(x.customer_id))?.name||"");return String(x.number).includes(q)||cn.includes(q)||nz(x.notes||"").includes(q)});
+      if(/^\d+$/.test(q))d.sort((x,y)=>(String(y.number)==q)-(String(x.number)==q))}
+    const shown=q?d:d.slice(0,150);$("#sr").textContent=q?`النتيجة: ${d.length} فاتورة`:"";
+    $("#tb").innerHTML=shown.map(x=>`<tr><td>${x.pending?"⏳ ":""}${x.type=="sale"?"بيع":"شراء"} #${x.number}${x.pending?" (رقم مؤقت)":""}<div class="sm">${x.inv_date} - ${esc(cm.get(String(x.customer_id))?.name||"بدون عميل")} ${x.payment_status=="credit"?"<b class=low>(آجل)</b>":""}</div></td><td>${num(x.total)}</td><td><button class="b g" data-v="${x.id}">عرض / PDF</button></td></tr>`).join("")||`<tr><td>${q?"مفيش فاتورة مطابقة":"مفيش فواتير لسه"}</td></tr>`;
+    document.querySelectorAll("#tb [data-v]").forEach(b=>b.onclick=()=>invShow(b.dataset.v))};
+  $("#sq").oninput=draw;draw();
+  $("#ns").onclick=()=>invForm("sale");$("#np").onclick=()=>invForm("purchase")}
 function lineEditor(lines,itm,type,onTotal){
   const tot=()=>lines.reduce((s,l)=>s+l.qty*l.price,0);
   const draw=()=>{$("#ls").innerHTML=lines.map((l,i)=>`<div class="card"><select data-i="${i}" data-k="item">${'<option value="">صنف (اختار)</option>'+itm.map(x=>`<option value="${x.id}" ${l.item_id==x.id?"selected":""}>${esc(x.name)} (رصيد ${num(x.stock)})</option>`).join("")}</select>
