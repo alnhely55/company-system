@@ -161,7 +161,7 @@ async function logout(){if(Q.length&&!confirm("فيه "+Q.length+" تغيير ل
 function shell(){
   const tabs=[["inv","الفواتير"],["quo","عروض الأسعار"],["cus","العملاء"],["itm","الأصناف والمخزن"],["mov","حركة المخزن"],["rep","التقارير"],["imp","استيراد"],["set","الإعدادات"]];
   app.innerHTML=`<header><b>${esc(cfg.company)}</b><span class="sm" style="color:#cfe">${esc(me.name||me.email)} ${me.role=="admin"?"(مدير)":""} <a href="#" id="inst" style="color:#fff;display:${deferredInstall?"inline-block":"none"}">[تثبيت]</a> <a href="#" id="lo" style="color:#fff">خروج</a></span></header><div id="sbar" class="sbar"></div>
-<nav>${tabs.map(t=>`<button data-t="${t[0]}" class="${t[0]==tab?"on":""}">${t[1]}</button>`).join("")}</nav><main id="v"></main><p class="sm" style="text-align:center;color:#888">v7</p>`;
+<nav>${tabs.map(t=>`<button data-t="${t[0]}" class="${t[0]==tab?"on":""}">${t[1]}</button>`).join("")}</nav><main id="v"></main>`;
   $("#lo").onclick=e=>{e.preventDefault();logout()};$("#inst").onclick=async e=>{e.preventDefault();if(deferredInstall){deferredInstall.prompt();deferredInstall=null;$("#inst").style.display="none"}};
   document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;shell()});stat();
   ({inv:invList,quo:quoList,cus:cusView,itm:itmView,mov:movView,rep:repView,imp:impView,set:setView})[tab]()}
@@ -431,4 +431,4 @@ async function restore(){const f=$("#rf").files[0];if(!f)return toast("اختا�
 init();
 
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{}))}
-</script><div style='text-align:center;color:#999;font-size:11px;padding:6px'>إصدار 6</div></body></html>
+</script><div style='text-align:center;color:#999;font-size:11px;padding:6px'>إصدار 7</div></body></html>
