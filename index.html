@@ -211,25 +211,36 @@ function lineEditor(lines,itm,type,onTotal,withImg){
 ${withImg?`<div class="row" style="justify-content:flex-start;gap:8px;margin-top:6px">${l.image?`<img class="th" src="${l.image}"><button class="b g" data-ri="${i}">حذف الصورة</button>`:`<span class="sm">بدون صورة</span>`}<button class="b g" data-pi="${i}">+ صورة</button></div>`:""}</div>`).join("");
     $("#tt").textContent=num(tot());
     document.querySelectorAll("#ls [data-k]").forEach(e=>e.onchange=()=>{const l=lines[e.dataset.i],k=e.dataset.k;
-      if(k=="item"){const x=byId(itm,e.value);if(x){apply(l,x);l.price=type=="purchase"?x.cost:x.price}else l.item_id=null;draw()}
-      else if(k=="name"){if(Date.now()-(l.picked||0)<1000)return;l.name=e.value;if(withImg){const m=find(e.value);if(m){apply(l,m);setTimeout(draw,0)}else if(l.auto){l.image=null;l.auto=false;l.item_id=null;setTimeout(draw,0)}}}
+      if(k=="item"){const x=byId(itm,e.value);if(x){const j=dupIdx(x.name,+e.dataset.i);if(j>=0){e.value=l.item_id||"";showDup(+e.dataset.i,j);return}apply(l,x);l.price=type=="purchase"?x.cost:x.price}else l.item_id=null;draw()}
+      else if(k=="name"){if(Date.now()-(l.picked||0)<1000)return;l.name=e.value;const j=dupIdx(e.value,+e.dataset.i);if(j>=0){showDup(+e.dataset.i,j);return}if(withImg){const m=find(e.value);if(m){apply(l,m);setTimeout(draw,0)}else if(l.auto){l.image=null;l.auto=false;l.item_id=null;setTimeout(draw,0)}}}
       else{l[k]=+e.value;$("#tt").textContent=num(tot())}});
     document.querySelectorAll('#ls [data-k="name"]').forEach(e=>{const i=+e.dataset.i,box=$("#sg"+i);
       const sg=()=>{const l=lines[i];l.name=e.value;const ws=nz(e.value).split(" ").filter(Boolean);if(!ws.length){box.style.display="none";return}
         const m=itm.filter(x=>{const n=nz(x.name);return ws.every(w=>n.includes(w))}).slice(0,8);
         if(!m.length){box.innerHTML=`<div class="sm" style="display:block">${itm.length?"مفيش صنف بالاسم ده في الأصناف. تقدر تكتب الاسم عادي، أو تضيف الصنف من \"الأصناف والمخزن\".":"مفيش أصناف متسجلة لسه. ضيف أصنافك (الاسم + السعر + صورة) من تبويب \"الأصناف والمخزن\" عشان تظهر هنا."}</div>`;box.style.display="block";return}if(m.length==1&&nz(m[0].name)==nz(e.value)){box.style.display="none";return}
         box.innerHTML=m.map(x=>`<div data-id="${x.id}">${x.image&&withImg?`<img class="th" style="width:34px;height:34px" src="${x.image}">`:""}<b>${esc(x.name)}</b> <span class="sm">${num(type=="purchase"?x.cost:x.price)} ج - رصيد ${num(x.stock)}</span></div>`).join("");box.style.display="block";
-        box.querySelectorAll("[data-id]").forEach(d=>{d.onmousedown=ev=>ev.preventDefault();d.onclick=ev=>{ev.preventDefault();const x=byId(itm,d.dataset.id);l.image=null;l.auto=false;l.picked=Date.now();apply(l,x);l.price=type=="purchase"?x.cost:x.price;draw()}})};
+        box.querySelectorAll("[data-id]").forEach(d=>{d.onmousedown=ev=>ev.preventDefault();d.onclick=ev=>{ev.preventDefault();const x=byId(itm,d.dataset.id);const dj=dupIdx(x.name,i);if(dj>=0){l.picked=Date.now();box.style.display="none";showDup(i,dj);return}l.image=null;l.auto=false;l.picked=Date.now();apply(l,x);l.price=type=="purchase"?x.cost:x.price;draw()}})};
       e.oninput=sg;e.onkeyup=sg;e.addEventListener("compositionend",sg);
       e.onblur=()=>setTimeout(()=>{box.style.display="none"},350)});
     document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{lines.splice(b.dataset.x,1);draw()});
     document.querySelectorAll("[data-ri]").forEach(b=>b.onclick=()=>{lines[b.dataset.ri].image=null;lines[b.dataset.ri].auto=false;draw()});
     document.querySelectorAll("[data-pi]").forEach(b=>b.onclick=()=>{$("#pf").dataset.i=b.dataset.pi;$("#pf").click()})};
+  const dupIdx=(nm,except)=>{const q=nz(nm);if(!q)return -1;for(let j=0;j<lines.length;j++){if(j===except)continue;if(nz(lines[j].name)===q)return j}return -1};
+  const showDup=(i,j)=>{const box=$("#sg"+i);if(!box)return;
+    box.innerHTML=`<div class="wsh" style="background:#ffe9e6;border-color:#e0a9a1"><b>الصنف ده مكتوب في الفاتورة</b><div class="sm">بند ${j+1}: ${esc(lines[j].name)} - كمية ${num(lines[j].qty)}</div><div class="row" style="justify-content:flex-start;gap:8px;margin-top:6px"><button class="b ok" data-go="${j}">روح للكمية</button><button class="b g" data-rmd="${i}">امسح البند الزيادة</button></div></div>`;
+    box.style.display="block";
+    box.querySelector("[data-go]").onclick=ev=>{ev.preventDefault();const el=document.querySelector('#ls [data-k="qty"][data-i="'+j+'"]');if(el){el.scrollIntoView({block:"center"});el.focus();try{el.select()}catch(x){}}};
+    box.querySelector("[data-rmd]").onclick=ev=>{ev.preventDefault();lines.splice(i,1);draw()}};
+  const dupfix=$("#dupfix");
+  if(dupfix)dupfix.onclick=()=>{const seen={},kill=[];lines.forEach((l,i)=>{const k=nz(l.name);if(!k)return;if(seen[k]!==undefined)kill.push(i);else seen[k]=i});
+    if(!kill.length)return toast("مفيش بنود مكررة");
+    if(!confirm("هيتم مسح "+kill.length+" بند مكرر، وهيفضل أول بند لكل صنف. متأكد؟"))return;
+    kill.sort((a,b)=>b-a).forEach(i=>lines.splice(i,1));draw();const t=$("#tt");if(t)t.textContent=num(tot())};
   if(withImg)$("#pf").onchange=async e=>{const f=e.target.files[0],l=lines[e.target.dataset.i];e.target.value="";if(!f||!l)return;try{l.image=await imgData(f);l.auto=false;draw()}catch(x){toast("مقدرتش أقرا الصورة")}};
   $("#al").onclick=()=>{lines.push({item_id:null,name:"",qty:1,price:0});draw()};lines.length?draw():$("#al").click()}
 function invForm(type,pre){RR=null;pre=pre||{};const ed=pre.edit,cus=arSort(L.customers,"name"),itm=arSort(L.items,"name"),lines=(pre.lines||[]).map(l=>({...l}));
   V(`${pre.banner?`<div class="card" style="background:#fff7e0"><b>${esc(pre.banner)}</b>${pre.custName&&!pre.custId?`<div class="sm">العميل المقروء: ${esc(pre.custName)} (مش موجود في العملاء، ضيفه من تبويب العملاء أو اختار غيره)</div>`:""}</div>`:""}<div class="card"><h3>${ed?"تعديل فاتورة "+(type=="sale"?"بيع":"شراء")+" رقم "+ed.number:"فاتورة "+(type=="sale"?"بيع":"شراء")+" جديدة"}</h3><label>${type=="sale"?"العميل":"المورد"}</label><select id="c"><option value="">بدون</option>${cus.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
-<label>الدفع</label><select id="pay"><option value="paid">نقدي (مدفوعة)</option><option value="credit">آجل</option></select><label>التاريخ</label><input id="d" type="date" value="${today()}"><div id="ls"></div><button class="b g" id="al">+ بند</button><label>ملاحظات</label><textarea id="nt" rows="2"></textarea>
+<label>الدفع</label><select id="pay"><option value="paid">نقدي (مدفوعة)</option><option value="credit">آجل</option></select><label>التاريخ</label><input id="d" type="date" value="${today()}"><div id="ls"></div><button class="b g" id="al">+ بند</button> <button class="b g" id="dupfix">امسح المكرر</button><label>ملاحظات</label><textarea id="nt" rows="2"></textarea>
 <label>خصم (اختياري)</label><div class="grid2"><input id="dv" type="number" inputmode="decimal" min="0" placeholder="قيمة الخصم"><select id="dt"><option value="amt">جنيه</option><option value="pct">%</option></select></div><label>ضريبة % (اختياري)</label><input id="tx" type="number" inputmode="decimal" min="0" placeholder="سيبه فاضي لو مفيش ضريبة"><div class="card" style="background:#f3f5f8;margin:6px 0"><div class="row"><span>المجموع</span><b id="sb">0</b></div><div class="row" id="dr" style="display:none"><span>الخصم</span><b id="dd">0</b></div><div class="row" id="xr" style="display:none"><span id="xl">الضريبة</span><b id="xd">0</b></div><div class="row"><h3 style="margin:4px 0">الإجمالي: <span id="tt">0</span></h3></div></div><div class="err" id="er"></div><div class="row"><button class="b ok" id="sv">حفظ الفاتورة</button><button class="b g" id="cn">إلغاء</button></div></div>`);
   if(pre.custId)$("#c").value=pre.custId;if(pre.date)$("#d").value=pre.date;if(pre.notes)$("#nt").value=pre.notes;if(pre.pay)$("#pay").value=pre.pay;
   lineEditor(lines,itm,type);
@@ -241,6 +252,8 @@ function invForm(type,pre){RR=null;pre=pre||{};const ed=pre.edit,cus=arSort(L.cu
   ["#ls","#dv","#dt","#tx"].forEach(q=>["input","change","click"].forEach(ev=>$(q).addEventListener(ev,upd)));$("#al").addEventListener("click",upd);upd();
   $("#cn").onclick=()=>ed?invShow(ed.id):invList();
   $("#sv").onclick=async()=>{const ls=lines.filter(l=>l.name.trim()&&l.qty>0);if(!ls.length)return $("#er").textContent="ضيف بند واحد على الأقل (اكتب الوصف والكمية)";if(!$("#d").value)return $("#er").textContent="اختار التاريخ";
+    {const seen={},dn=[];ls.forEach(l=>{const k=nz(l.name);if(seen[k]){if(dn.indexOf(l.name)<0)dn.push(l.name)}else seen[k]=1});
+     if(dn.length)return $("#er").textContent="الصنف ده مكتوب في الفاتورة أكتر من مرة: "+dn.slice(0,3).join("، ")+". عدّل الكمية في البند الموجود، أو اضغط \"امسح المكرر\"."}
     if(type=="sale"&&!ed){for(const l of ls){const x=byId(itm,l.item_id);if(x&&x.stock<l.qty&&!confirm("الرصيد أقل من الكمية للصنف: "+x.name+". تكمل؟"))return}}
     const o={type,customer:+$("#c").value||null,date:$("#d").value,notes:$("#nt").value,pay:$("#pay").value,lines:ls,disc:disc(),pct:$("#dt").value=="pct"&&disc()>0?+$("#dv").value:null,tax:taxv(),taxpct:taxv()>0?+$("#tx").value:null};
     $("#sv").disabled=true;try{let id;if(ed){await invEdit(ed.id,o);id=ed.id}else id=await invAdd(o);if(pre.quoteId)await quoUpd(pre.quoteId,{status:"converted"});toast(navigator.onLine?"تم حفظ الفاتورة":"اتحفظت على الموبايل وهتتسجل لما الإنترنت يرجع");invShow(id)}catch(e){$("#sv").disabled=false;$("#er").textContent=errTxt(e)}}}
@@ -556,4 +569,4 @@ async function restore(){const f=$("#rf").files[0];if(!f)return toast("اختا�
 init();
 
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{}))}
-</script><div style='text-align:center;color:#999;font-size:11px;padding:6px'>إصدار 8</div></body></html>
+</script><div style='text-align:center;color:#999;font-size:11px;padding:6px'>إصدار 9</div></body></html>
