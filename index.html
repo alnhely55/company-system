@@ -159,12 +159,12 @@ function pendingView(){app.innerHTML=`<main><div class="card"><h3>حسابك م�
 async function logout(){drFlush();if(Q.length&&!confirm("فيه "+Q.length+" تغيير لسه ما اتسجلش على السيرفر وهيضيع لو خرجت. تخرج؟"))return;
   await SB.auth.signOut().catch(()=>{});L=EMPTY();Q=[];F=[];TMAP={};META={};await persist();me=null;loginView()}
 function shell(){
+  if(BOOT){BOOT=0;const nk=drNewest();if(nk&&nk.indexOf("quo")===0)tab="quo"}
   const tabs=[["inv","الفواتير"],["quo","عروض الأسعار"],["cus","العملاء"],["itm","الأصناف والمخزن"],["mov","حركة المخزن"],["rep","التقارير"],["imp","استيراد"],["set","الإعدادات"]];
   app.innerHTML=`<header><b>${esc(cfg.company)}</b><span class="sm" style="color:#cfe">${esc(me.name||me.email)} ${me.role=="admin"?"(مدير)":""} <a href="#" id="inst" style="color:#fff;display:${deferredInstall?"inline-block":"none"}">[تثبيت]</a> <a href="#" id="lo" style="color:#fff">خروج</a></span></header><div id="sbar" class="sbar"></div>
 <nav>${tabs.map(t=>`<button data-t="${t[0]}" class="${t[0]==tab?"on":""}">${t[1]}</button>`).join("")}</nav><main id="v"></main>`;
   $("#lo").onclick=e=>{e.preventDefault();logout()};$("#inst").onclick=async e=>{e.preventDefault();if(deferredInstall){deferredInstall.prompt();deferredInstall=null;$("#inst").style.display="none"}};
   document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{drFlush();tab=b.dataset.t;shell()});stat();
-  if(BOOT){BOOT=0;const nk=drNewest();if(nk&&nk.indexOf("quo")===0)tab="quo"}
   if((tab!="inv"&&tab!="quo")||!drResume(tab))({inv:invList,quo:quoList,cus:cusView,itm:itmView,mov:movView,rep:repView,imp:impView,set:setView})[tab]()}
 const V=h=>$("#v").innerHTML=h;
 async function pick(t,q){const{data,error}=await q;if(error){toast(errTxt(error));return[]}return data}
