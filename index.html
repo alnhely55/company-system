@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px so
 <script>
 const SB=window.supabase.createClient("https://jczolyxjqgihpismfvkk.supabase.co","sb_publishable_ajjhV1m08tZrxmttikzM5w_ZunKpIKy");
 const $=s=>document.querySelector(s),app=$("#app");
-let me=null,tab="inv",cfg={company:"اسم الشركة"},RR=null;
+let me=null,tab="inv",cfg={company:"اسم الشركة"},RR=null,BOOT=1;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num=n=>Number(n||0).toLocaleString("en",{maximumFractionDigits:2});
 function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2800)}
@@ -135,7 +135,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me&&navig
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;const b=$("#inst");if(b)b.style.display="inline-block"});
 /* ===== auth / boot (works offline from the saved login) ===== */
 async function init(){
-  await idbOpen();await loadLocal();let session=null;
+  await idbOpen();await loadLocal();await drInit();let session=null;
   try{session=(await SB.auth.getSession()).data.session}catch(e){}
   if(session){try{await loadMe(session)}catch(e){if(META.me&&META.me.id==session.user.id)useCached();else loginView()}return}
   if(META.me&&!navigator.onLine){useCached();return}
@@ -143,7 +143,7 @@ async function init(){
 function useCached(){me=META.me;cfg=META.cfg||cfg;shell();stat()}
 async function loadMe(session){
   session=session||(await SB.auth.getSession()).data.session;if(!session)throw new Error("no session");const user=session.user;
-  if(META.me&&META.me.id!=user.id){L=EMPTY();Q=[];F=[];TMAP={};META={}}
+  if(META.me&&META.me.id!=user.id){L=EMPTY();Q=[];F=[];TMAP={};META={};drWipe()}
   const r=await SB.from("profiles").select("*").eq("id",user.id).single();if(r.error)throw r.error;const p=r.data;
   me={...p,email:user.email};META.me=me;
   if(!p.approved){await persist();return pendingView()}
@@ -157,19 +157,40 @@ function loginView(msg){app.innerHTML=`<main><div class="card"><h2>نظام ال
   $("#li").onclick=async()=>{const{error}=await SB.auth.signInWithPassword({email:$("#em").value.trim(),password:$("#pw").value});error?$("#er").textContent=isNet(error)?"مفيش إنترنت":"بيانات الدخول غلط أو الحساب مش موجود":loadMe().catch(e=>$("#er").textContent=errTxt(e))};
   $("#su").onclick=async()=>{const{data,error}=await SB.auth.signUp({email:$("#em").value.trim(),password:$("#pw").value,options:{data:{name:$("#nm").value.trim()}}});if(error)return $("#er").textContent=errTxt(error);data.session?loadMe():$("#er").textContent="تم. سجل دخول."}}
 function pendingView(){app.innerHTML=`<main><div class="card"><h3>حسابك مستني موافقة المدير</h3><p>${esc(me.email)}</p><button class="b g" id="lo">خروج</button> <button class="b" onclick="loadMe()">تحديث</button></div></main>`;$("#lo").onclick=logout}
-async function logout(){if(Q.length&&!confirm("فيه "+Q.length+" تغيير لسه ما اتسجلش على السيرفر وهيضيع لو خرجت. تخرج؟"))return;
+async function logout(){drFlush();if(Q.length&&!confirm("فيه "+Q.length+" تغيير لسه ما اتسجلش على السيرفر وهيضيع لو خرجت. تخرج؟"))return;
   await SB.auth.signOut().catch(()=>{});L=EMPTY();Q=[];F=[];TMAP={};META={};await persist();me=null;loginView()}
 function shell(){
+  if(BOOT){BOOT=0;const nk=drNewest();if(nk&&nk.indexOf("quo")===0)tab="quo"}
   const tabs=[["inv","الفواتير"],["quo","عروض الأسعار"],["cus","العملاء"],["itm","الأصناف والمخزن"]].concat(me&&me.role=="admin"?[["ws","أسعار الجملة"]]:[]).concat([["mov","حركة المخزن"],["rep","التقارير"],["imp","استيراد"],["set","الإعدادات"]]);
   app.innerHTML=`<header><b>${esc(cfg.company)}</b><span class="sm" style="color:#cfe">${esc(me.name||me.email)} ${me.role=="admin"?"(مدير)":""} <a href="#" id="inst" style="color:#fff;display:${deferredInstall?"inline-block":"none"}">[تثبيت]</a> <a href="#" id="lo" style="color:#fff">خروج</a></span></header><div id="sbar" class="sbar"></div>
 <nav>${tabs.map(t=>`<button data-t="${t[0]}" class="${t[0]==tab?"on":""}">${t[1]}</button>`).join("")}</nav><main id="v"></main>`;
   $("#lo").onclick=e=>{e.preventDefault();logout()};$("#inst").onclick=async e=>{e.preventDefault();if(deferredInstall){deferredInstall.prompt();deferredInstall=null;$("#inst").style.display="none"}};
-  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;shell()});const ab=document.querySelector("nav button.on");if(ab)try{ab.scrollIntoView({block:"nearest",inline:"center"})}catch(e){}stat();
-  ({inv:invList,quo:quoList,cus:cusView,itm:itmView,ws:()=>{if(!me||me.role!="admin"){toast("القسم ده للمدير بس");tab="inv";shell();return}wsView()},mov:movView,rep:repView,imp:impView,set:setView})[tab]()}
+  document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{drFlush();tab=b.dataset.t;shell()});const ab=document.querySelector("nav button.on");if(ab)try{ab.scrollIntoView({block:"nearest",inline:"center"})}catch(e){}stat();
+  if((tab!="inv"&&tab!="quo")||!drResume(tab))({inv:invList,quo:quoList,cus:cusView,itm:itmView,ws:()=>{if(!me||me.role!="admin"){toast("القسم ده للمدير بس");tab="inv";shell();return}wsView()},mov:movView,rep:repView,imp:impView,set:setView})[tab]()}
 const V=h=>$("#v").innerHTML=h;
 async function pick(t,q){const{data,error}=await q;if(error){toast(errTxt(error));return[]}return data}
 const arSort=(a,k)=>[...a].sort((x,y)=>String(x[k]).localeCompare(String(y[k]),"ar"));
 const tDesc=(a,b)=>new Date(b.created_at)-new Date(a.created_at);
+/* ===== drafts: an open quotation or invoice stays exactly as he left it when he leaves the screen or the app reloads ===== */
+const DR_KEY="drafts",DR_DAYS=14*864e5;
+let DR={},drReady=false,drT=null;
+async function drInit(){if(drReady)return;try{const v=await idbGet(DR_KEY);DR=(v&&typeof v=="object"&&!Array.isArray(v))?v:{}}catch(e){DR={}}drReady=true}
+function drPut(k,o){if(!drReady)return;o.at=Date.now();DR[k]=o;clearTimeout(drT);drT=setTimeout(()=>{drT=null;idbSet(DR_KEY,DR)},500)}
+function drFlush(){if(!drReady)return;clearTimeout(drT);drT=null;idbSet(DR_KEY,DR)}
+function drDrop(k){if(!drReady)return;delete DR[k];clearTimeout(drT);drT=null;return idbSet(DR_KEY,DR)}
+function drWipe(){DR={};clearTimeout(drT);drT=null;return idbSet(DR_KEY,DR)}
+function drGet(k){return(drReady&&DR[k]&&DR[k].at)?DR[k]:null}
+const drFresh=d=>!!d&&Date.now()-(+d.at||0)<DR_DAYS;
+function drKeys(p){return Object.keys(DR).filter(k=>k.indexOf(p)===0&&drFresh(DR[k])).sort((a,b)=>DR[b].at-DR[a].at)}
+function drNewest(){return drKeys("").filter(k=>k=="quo"||k.indexOf("inv:")===0||k.indexOf("ed:")===0)[0]||null}
+const drHHMM=ts=>{const d=new Date(+ts||0),p=n=>String(n).padStart(2,"0"),t=new Date();return(d.toDateString()==t.toDateString()?"النهاردة":"يوم "+p(d.getDate())+"/"+p(d.getMonth()+1))+" "+p(d.getHours())+":"+p(d.getMinutes())};
+function drName(d){const n=(d.lines||[]).filter(l=>String(l.name||"").trim()).length;const c=d.custId?byId(L.customers,d.custId):null;const who=String(d.to||"").trim()||(c?c.name:"");return[who,n?n+" بند":"",d.at?drHHMM(d.at):""].filter(Boolean).join(" - ")}
+function drPing(){const f=$("#frm");if(f)f.dispatchEvent(new Event("drping"))}
+function drBind(k,grab,has){const c=$("#frm");if(!c)return;const save=()=>{if(!$("#frm"))return;try{const d=grab();if(has(d))drPut(k,d);else if(drGet(k))drDrop(k)}catch(e){}};["input","change","drping"].forEach(ev=>c.addEventListener(ev,save));return save}
+function drResume(t){const ks=t=="quo"?drKeys("quo"):drKeys("inv:");if(!ks.length)return false;if(t=="quo")quoForm();else invForm(ks[0].slice(4));return true}
+addEventListener("pagehide",drFlush);addEventListener("beforeunload",drFlush);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)drFlush()});
+
 
 /* customers */
 function cusView(){RR=cusView;const d=arSort(L.customers,"name");
@@ -191,8 +212,8 @@ function itmView(){RR=itmView;const d=arSort(L.items,"name");const tv=d.reduce((
   $("#q").oninput=()=>{draw();bindIm()};const bindIm=()=>document.querySelectorAll("[data-im]").forEach(b=>b.onclick=()=>{imTarget=b.dataset.im;$("#imf").click()});draw();bindIm();
   $("#s").onclick=async()=>{if(!$("#n").value.trim())return toast("اكتب الاسم");let image=null;const f=$("#im").files[0];if(f){try{image=await imgData(f)}catch(x){return toast("مقدرتش أقرا الصورة")}}await itmAdd({name:$("#n").value.trim(),sku:$("#sk").value,unit:$("#u").value||"قطعة",price:+$("#pr").value||0,cost:+$("#co").value||0,stock:+$("#st").value||0,image});toast("تم الحفظ");itmView()}}
 /* invoices */
-function invList(){RR=invList;const cm=new Map(L.customers.map(c=>[String(c.id),c]));const all=[...L.invoices].sort(tDesc);
-  V(`<div class="row" style="margin-bottom:10px"><button class="b ok" id="ns">+ فاتورة بيع</button><button class="b" id="np">+ فاتورة شراء</button></div>
+function invList(){RR=invList;const cm=new Map(L.customers.map(c=>[String(c.id),c]));const all=[...L.invoices].sort(tDesc),dks=drKeys("inv:");
+  V(`${dks.map(k=>{const t=k.slice(4);return `<div class="card" style="background:#fff7e0;border-right:4px solid #e0a800"><b>${t=="purchase"?"فاتورة شراء":"فاتورة بيع"} مفتوحة ومش محفوظة</b><div class="sm">${esc(drName(DR[k]))}</div><div class="row" style="margin-top:6px"><button class="b ok" data-r="${k}">كمّل الفاتورة</button><button class="b g" data-rd="${k}">مسح المسودة</button></div></div>`}).join("")}<div class="row" style="margin-bottom:10px"><button class="b ok" id="ns">+ فاتورة بيع</button><button class="b" id="np">+ فاتورة شراء</button></div>
 <div class="card"><input id="sq" type="search" inputmode="search" placeholder="بحث: رقم الفاتورة أو اسم العميل/الشركة"><div id="sr" class="sm"></div><table id="tb"></table></div>`);
   const draw=()=>{const raw=$("#sq").value.trim(),q=nz(raw.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)));let d=all;
     if(q){d=all.filter(x=>{const cn=nz(cm.get(String(x.customer_id))?.name||"");return String(x.number).includes(q)||cn.includes(q)||nz(x.notes||"").includes(q)});
@@ -201,6 +222,8 @@ function invList(){RR=invList;const cm=new Map(L.customers.map(c=>[String(c.id),
     $("#tb").innerHTML=shown.map(x=>`<tr><td>${x.pending?"⏳ ":""}${x.type=="sale"?"بيع":"شراء"} #${x.number}${x.pending?" (رقم مؤقت)":""}<div class="sm">${x.inv_date} - ${esc(cm.get(String(x.customer_id))?.name||"بدون عميل")} ${x.payment_status=="credit"?"<b class=low>(آجل)</b>":""}</div></td><td>${num(x.total)}</td><td><button class="b g" data-v="${x.id}">عرض / PDF</button></td></tr>`).join("")||`<tr><td>${q?"مفيش فاتورة مطابقة":"مفيش فواتير لسه"}</td></tr>`;
     document.querySelectorAll("#tb [data-v]").forEach(b=>b.onclick=()=>invShow(b.dataset.v))};
   $("#sq").oninput=draw;draw();
+  document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>invForm(b.dataset.r.slice(4)));
+  document.querySelectorAll("[data-rd]").forEach(b=>b.onclick=()=>{if(!confirm("تمسح المسودة دي؟"))return;drDrop(b.dataset.rd);invList()});
   $("#ns").onclick=()=>invForm("sale");$("#np").onclick=()=>invForm("purchase")}
 function lineEditor(lines,itm,type,onTotal,withImg){
   const tot=()=>lines.reduce((s,l)=>s+l.qty*l.price,0);
@@ -224,7 +247,7 @@ ${withImg?`<div class="row" style="justify-content:flex-start;gap:8px;margin-top
       e.onblur=()=>setTimeout(()=>{box.style.display="none"},350)});
     document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{lines.splice(b.dataset.x,1);draw()});
     document.querySelectorAll("[data-ri]").forEach(b=>b.onclick=()=>{lines[b.dataset.ri].image=null;lines[b.dataset.ri].auto=false;draw()});
-    document.querySelectorAll("[data-pi]").forEach(b=>b.onclick=()=>{$("#pf").dataset.i=b.dataset.pi;$("#pf").click()})};
+    document.querySelectorAll("[data-pi]").forEach(b=>b.onclick=()=>{$("#pf").dataset.i=b.dataset.pi;$("#pf").click()});drPing()};
   const dupIdx=(nm,except)=>{const q=nz(nm);if(!q)return -1;for(let j=0;j<lines.length;j++){if(j===except)continue;if(nz(lines[j].name)===q)return j}return -1};
   const showDup=(i,j)=>{const box=$("#sg"+i);if(!box)return;
     box.innerHTML=`<div class="wsh" style="display:block;background:#ffe9e6;border-color:#e0a9a1"><b>الصنف ده مكتوب في الفاتورة</b><div class="sm">بند ${j+1}: ${esc(lines[j].name)} - كمية ${num(lines[j].qty)}</div><div class="row" style="justify-content:flex-start;gap:8px;margin-top:6px"><button class="b ok" data-go="${j}">روح للكمية</button><button class="b g" data-rmd="${i}">امسح البند الزيادة</button></div></div>`;
@@ -238,10 +261,14 @@ ${withImg?`<div class="row" style="justify-content:flex-start;gap:8px;margin-top
     kill.sort((a,b)=>b-a).forEach(i=>lines.splice(i,1));draw();const t=$("#tt");if(t)t.textContent=num(tot())};
   if(withImg)$("#pf").onchange=async e=>{const f=e.target.files[0],l=lines[e.target.dataset.i];e.target.value="";if(!f||!l)return;try{l.image=await imgData(f);l.auto=false;draw()}catch(x){toast("مقدرتش أقرا الصورة")}};
   $("#al").onclick=()=>{lines.push({item_id:null,name:"",qty:1,price:0});draw()};lines.length?draw():$("#al").click()}
-function invForm(type,pre){RR=null;pre=pre||{};const ed=pre.edit,cus=arSort(L.customers,"name"),itm=arSort(L.items,"name"),lines=(pre.lines||[]).map(l=>({...l}));
-  V(`${pre.banner?`<div class="card" style="background:#fff7e0"><b>${esc(pre.banner)}</b>${pre.custName&&!pre.custId?`<div class="sm">العميل المقروء: ${esc(pre.custName)} (مش موجود في العملاء، ضيفه من تبويب العملاء أو اختار غيره)</div>`:""}</div>`:""}<div class="card"><h3>${ed?"تعديل فاتورة "+(type=="sale"?"بيع":"شراء")+" رقم "+ed.number:"فاتورة "+(type=="sale"?"بيع":"شراء")+" جديدة"}</h3><label>${type=="sale"?"العميل":"المورد"}</label><select id="c"><option value="">بدون</option>${cus.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+function invForm(type,pre){RR=null;pre=pre||{};const ed=pre.edit,cus=arSort(L.customers,"name"),itm=arSort(L.items,"name");
+  const dk=ed?"ed:"+ed.id:"inv:"+type,dd=pre.quoteId?null:drGet(dk);
+  if(dd)pre={...pre,custId:dd.custId||pre.custId,date:dd.date||pre.date,pay:dd.pay||pre.pay,notes:dd.notes!=null?dd.notes:pre.notes,disc:dd.disc,discPct:dd.discPct,taxPct:dd.taxPct,lines:dd.lines};
+  const lines=(pre.lines||[]).map(l=>({...l}));
+  const dban=dd?`<div class="card" style="background:#fff7e0;border-right:4px solid #e0a800"><b>كمّلت المسودة اللي كنت بتكتبها (${drHHMM(dd.at)})</b><div class="sm">كل حاجة زي ما سيبتها. اضغط "إلغاء" لو مش عايزها.</div></div>`:"";
+  V(`${dban}${pre.banner?`<div class="card" style="background:#fff7e0"><b>${esc(pre.banner)}</b>${pre.custName&&!pre.custId?`<div class="sm">العميل المقروء: ${esc(pre.custName)} (مش موجود في العملاء، ضيفه من تبويب العملاء أو اختار غيره)</div>`:""}</div>`:""}<div class="card" id="frm"><h3>${ed?"تعديل فاتورة "+(type=="sale"?"بيع":"شراء")+" رقم "+ed.number:"فاتورة "+(type=="sale"?"بيع":"شراء")+" جديدة"}</h3><label>${type=="sale"?"العميل":"المورد"}</label><select id="c"><option value="">بدون</option>${cus.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
 <label>الدفع</label><select id="pay"><option value="paid">نقدي (مدفوعة)</option><option value="credit">آجل</option></select><label>التاريخ</label><input id="d" type="date" value="${today()}"><div id="ls"></div><div class="row" style="justify-content:flex-start;gap:8px"><button class="b g" id="al">+ بند</button><button class="b g" id="dupfix">امسح المكرر</button></div><label>ملاحظات</label><textarea id="nt" rows="2"></textarea>
-<label>خصم (اختياري)</label><div class="grid2"><input id="dv" type="number" inputmode="decimal" min="0" placeholder="قيمة الخصم"><select id="dt"><option value="amt">جنيه</option><option value="pct">%</option></select></div><label>ضريبة % (اختياري)</label><input id="tx" type="number" inputmode="decimal" min="0" placeholder="سيبه فاضي لو مفيش ضريبة"><div class="card" style="background:#f3f5f8;margin:6px 0"><div class="row"><span>المجموع</span><b id="sb">0</b></div><div class="row" id="dr" style="display:none"><span>الخصم</span><b id="dd">0</b></div><div class="row" id="xr" style="display:none"><span id="xl">الضريبة</span><b id="xd">0</b></div><div class="row"><h3 style="margin:4px 0">الإجمالي: <span id="tt">0</span></h3></div></div><div class="err" id="er"></div><div class="row"><button class="b ok" id="sv">حفظ الفاتورة</button><button class="b g" id="cn">إلغاء</button></div></div>`);
+<label>خصم (اختياري)</label><div class="grid2"><input id="dv" type="number" inputmode="decimal" min="0" placeholder="قيمة الخصم"><select id="dt"><option value="amt">جنيه</option><option value="pct">%</option></select></div><label>ضريبة % (اختياري)</label><input id="tx" type="number" inputmode="decimal" min="0" placeholder="سيبه فاضي لو مفيش ضريبة"><div class="card" style="background:#f3f5f8;margin:6px 0"><div class="row"><span>المجموع</span><b id="sb">0</b></div><div class="row" id="dr" style="display:none"><span>الخصم</span><b id="dd">0</b></div><div class="row" id="xr" style="display:none"><span id="xl">الضريبة</span><b id="xd">0</b></div><div class="row"><h3 style="margin:4px 0">الإجمالي: <span id="tt">0</span></h3></div></div><div class="err" id="er"></div><div class="row"><button class="b ok" id="sv">حفظ الفاتورة</button><button class="b g" id="lst">القائمة</button><button class="b g" id="cn">إلغاء</button></div></div>`);
   if(pre.custId)$("#c").value=pre.custId;if(pre.date)$("#d").value=pre.date;if(pre.notes)$("#nt").value=pre.notes;if(pre.pay)$("#pay").value=pre.pay;
   lineEditor(lines,itm,type);
   if(pre.discPct){$("#dt").value="pct";$("#dv").value=pre.discPct}else if(pre.disc>0)$("#dv").value=pre.disc;if(pre.taxPct>0)$("#tx").value=pre.taxPct;
@@ -250,15 +277,23 @@ function invForm(type,pre){RR=null;pre=pre||{};const ed=pre.edit,cus=arSort(L.cu
   const taxv=()=>{const r=Math.max(0,+$("#tx").value||0);return Math.round((sub()-disc())*r)/100};
   const upd=()=>setTimeout(()=>{const s=sub(),d=disc(),t=taxv();$("#sb").textContent=num(s);$("#dr").style.display=d>0?"flex":"none";$("#dd").textContent="- "+num(d);$("#xr").style.display=t>0?"flex":"none";$("#xl").textContent="الضريبة ("+num(+$("#tx").value||0)+"%) على "+num(s-d);$("#xd").textContent="+ "+num(t);$("#tt").textContent=num(s-d+t)},0);
   ["#ls","#dv","#dt","#tx"].forEach(q=>["input","change","click"].forEach(ev=>$(q).addEventListener(ev,upd)));$("#al").addEventListener("click",upd);upd();
-  $("#cn").onclick=()=>ed?invShow(ed.id):invList();
+  const gv=q=>{const e=$(q);return e?e.value:""};
+  const grab=()=>{const ls=lines.map((l,i)=>{const vv=(k,f)=>{const e=document.querySelector('#ls [data-i="'+i+'"][data-k="'+k+'"]');return e?e.value:(l[f]!=null?l[f]:"")};const s=document.querySelector('#ls select[data-i="'+i+'"][data-k="item"]');
+    return{item_id:s&&s.value?+s.value:(l.item_id||null),name:vv("name","name"),qty:+vv("qty","qty")||0,price:+vv("price","price")||0,image:l.image||null,auto:!!l.auto}});
+    return{custId:+gv("#c")||null,date:gv("#d"),pay:gv("#pay")||"paid",notes:gv("#nt"),disc:+gv("#dv")||0,discPct:gv("#dt")=="pct"?(+gv("#dv")||0):null,taxPct:+gv("#tx")||0,lines:ls}};
+  const has=d=>!!(d.custId||String(d.notes||"").trim()||d.disc>0||d.taxPct>0||d.lines.some(l=>String(l.name||"").trim()));
+  drBind(dk,grab,has);
+  const back=()=>ed?invShow(ed.id):invList();
+  $("#cn").onclick=()=>{if(has(grab())&&!confirm("هتمسح المسودة اللي كتبتها؟ مش هتلاقيها تاني."))return;drDrop(dk);back()};
+  $("#lst").onclick=()=>{const d=grab();if(has(d))drPut(dk,d);back()};
   $("#sv").onclick=async()=>{const ls=lines.filter(l=>l.name.trim()&&l.qty>0);if(!ls.length)return $("#er").textContent="ضيف بند واحد على الأقل (اكتب الوصف والكمية)";if(!$("#d").value)return $("#er").textContent="اختار التاريخ";
     {const seen={},dn=[];ls.forEach(l=>{const k=nz(l.name);if(seen[k]){if(dn.indexOf(l.name)<0)dn.push(l.name)}else seen[k]=1});
      if(dn.length)return $("#er").textContent="الصنف ده مكتوب في الفاتورة أكتر من مرة: "+dn.slice(0,3).join("، ")+". عدّل الكمية في البند الموجود، أو اضغط \"امسح المكرر\"."}
     if(type=="sale"&&!ed){for(const l of ls){const x=byId(itm,l.item_id);if(x&&x.stock<l.qty&&!confirm("الرصيد أقل من الكمية للصنف: "+x.name+". تكمل؟"))return}}
     const o={type,customer:+$("#c").value||null,date:$("#d").value,notes:$("#nt").value,pay:$("#pay").value,lines:ls,disc:disc(),pct:$("#dt").value=="pct"&&disc()>0?+$("#dv").value:null,tax:taxv(),taxpct:taxv()>0?+$("#tx").value:null};
-    $("#sv").disabled=true;try{let id;if(ed){await invEdit(ed.id,o);id=ed.id}else id=await invAdd(o);if(pre.quoteId)await quoUpd(pre.quoteId,{status:"converted"});toast(navigator.onLine?"تم حفظ الفاتورة":"اتحفظت على الموبايل وهتتسجل لما الإنترنت يرجع");invShow(id)}catch(e){$("#sv").disabled=false;$("#er").textContent=errTxt(e)}}}
+    $("#sv").disabled=true;try{let id;if(ed){await invEdit(ed.id,o);id=ed.id}else id=await invAdd(o);if(pre.quoteId)await quoUpd(pre.quoteId,{status:"converted"});drDrop(dk);toast(navigator.onLine?"تم حفظ الفاتورة":"اتحفظت على الموبايل وهتتسجل لما الإنترنت يرجع");invShow(id)}catch(e){$("#sv").disabled=false;$("#er").textContent=errTxt(e)}}}
 function invShow(id){RR=null;const inv=byId(L.invoices,id);if(!inv){toast("الفاتورة مش موجودة");return invList()}
-  const cu=byId(L.customers,inv.customer_id);
+  const cu=byId(L.customers,inv.customer_id),edd=drGet("ed:"+inv.id);
   const rows=inv.lines.map((l,i)=>`<tr><td>${i+1}</td><td>${num(l.qty*l.price)}</td><td>${num(l.qty)}</td><td>${num(l.price)}</td><td style="text-align:right">${esc(l.name)}</td></tr>`).join("");
   const dp=String(inv.inv_date).split("-").reverse().join("/");
   const html=`<div class="ihead"><div class="ibox"><b>فاتورة</b><br><span style="letter-spacing:2px">FATOURA</span></div><div class="ino">${inv.number}</div></div>
@@ -266,30 +301,45 @@ function invShow(id){RR=null;const inv=byId(L.invoices,id);if(!inv){toast("ال�
 <p style="margin:6px 0"><b>تحريرا في:</b> ${dp} &nbsp; <b>الدفع:</b> ${inv.payment_status=="credit"?"آجل":"نقدي"}</p><p style="margin:6px 0 10px"><b>${inv.type=="sale"?"المطلوب من السيد":"المورد"}:</b> ${esc(cu?.name||"........")} ${esc(cu?.phone||"")}</p>
 <table class="itb"><tr><th style="width:36px">م</th><th style="width:90px">جنيه</th><th style="width:70px">عدد</th><th style="width:80px">فئة</th><th>الصنف</th></tr>${rows}${(()=>{const sb=inv.lines.reduce((s,l)=>s+l.qty*l.price,0),d=+inv.discount||0,t=+inv.tax||0,R=(l,x)=>`<tr><th></th><th>${x}</th><th colspan="3" style="text-align:right">${l}</th></tr>`;let o="";if(d>0||t>0)o+=R("المجموع",num(sb));if(d>0){o+=R("الخصم"+(inv.disc_pct?" ("+num(inv.disc_pct)+"%)":""),"- "+num(d));if(t>0)o+=R("الإجمالي بعد الخصم",num(sb-d))}if(t>0)o+=R("ضريبة"+(inv.tax_pct?" "+num(inv.tax_pct)+"%":""),"+ "+num(t));return o+R(d>0||t>0?"الإجمالي النهائي":"الإجمالي",num(inv.total))})()}</table><p>${esc(inv.notes||"")}</p>`;
   $("#sheet").innerHTML=html;const adm=me.role=="admin";
-  V(`<div class="card">${html}</div>${inv.pending?`<div class="card" style="background:#fff7e0">الفاتورة دي لسه ما اتسجلتش على السيرفر. الرقم المطبوع مؤقت وممكن يتغير بعد المزامنة.</div>`:""}<div class="row" style="flex-wrap:wrap"><button class="b ok" id="pr">طباعة / حفظ PDF</button><button class="b ${inv.payment_status=="credit"?"":"g"}" id="pm">${inv.payment_status=="credit"?"تم السداد":"تحويل لآجل"}</button><button class="b" id="ed">تعديل</button>${adm?`<button class="b r" id="dl">حذف</button>`:""}<button class="b g" id="bk">رجوع</button></div><p class="sm">في الموبايل: اضغط طباعة ثم اختار "حفظ كـ PDF".</p>`);
+  V(`${edd?`<div class="card" style="background:#fff7e0;border-right:4px solid #e0a800"><b>فيه تعديل على الفاتورة دي مش محفوظ (${drHHMM(edd.at)})</b><div class="row" style="margin-top:6px"><button class="b ok" id="res">كمّل التعديل</button><button class="b g" id="rdr">مسح التعديل</button></div></div>`:""}<div class="card">${html}</div>${inv.pending?`<div class="card" style="background:#fff7e0">الفاتورة دي لسه ما اتسجلتش على السيرفر. الرقم المطبوع مؤقت وممكن يتغير بعد المزامنة.</div>`:""}<div class="row" style="flex-wrap:wrap"><button class="b ok" id="pr">طباعة / حفظ PDF</button><button class="b ${inv.payment_status=="credit"?"":"g"}" id="pm">${inv.payment_status=="credit"?"تم السداد":"تحويل لآجل"}</button><button class="b" id="ed">تعديل</button>${adm?`<button class="b r" id="dl">حذف</button>`:""}<button class="b g" id="bk">رجوع</button></div><p class="sm">في الموبايل: اضغط طباعة ثم اختار "حفظ كـ PDF".</p>`);
   $("#pr").onclick=()=>window.print();$("#bk").onclick=invList;
+  const res=$("#res");if(res)res.onclick=()=>$("#ed").click();
+  const rdr=$("#rdr");if(rdr)rdr.onclick=()=>{if(!confirm("تمسح التعديل ده؟"))return;drDrop("ed:"+inv.id);invShow(inv.id)};
   $("#pm").onclick=async()=>{await invPay(inv.id,inv.payment_status=="credit"?"paid":"credit");invShow(inv.id)};
   $("#ed").onclick=()=>invForm(inv.type,{edit:{id:inv.id,number:inv.number},lines:inv.lines,custId:inv.customer_id,date:inv.inv_date,notes:inv.notes,pay:inv.payment_status,disc:inv.discount,discPct:inv.disc_pct,taxPct:inv.tax_pct});
   if(adm){$("#dl").onclick=async()=>{const later=L.invoices.filter(x=>x.type==inv.type&&x.number>inv.number&&(!inv.pending||x.pending)).length;
       if(!confirm(`هتمسح ${inv.type=="sale"?"فاتورة بيع":"فاتورة شراء"} رقم ${inv.number}. رصيد المخزن هيرجع.${later?` و${later} فاتورة بعدها هتتغير أرقامها (كل واحدة بتنقص رقم).`:""} لو الفواتير اللي بعدها اتسلمت لحد، الأرقام المطبوعة عليها هتبقى مختلفة عن النظام. متأكد؟`))return;
-      await invDel(inv.id);toast("تم الحذف");invList()}}}
+      drDrop("ed:"+inv.id);await invDel(inv.id);toast("تم الحذف");invList()}}}
 /* quotations */
 const qNo=n=>"ع-"+n;
-function quoList(){RR=quoList;const d=[...L.quotes].sort(tDesc).slice(0,150);
-  V(`<div class="row" style="margin-bottom:10px"><button class="b ok" id="nq">+ عرض سعر جديد</button></div><div class="card"><table>${d.map(x=>`<tr><td>${x.pending?"⏳ ":""}عرض ${x.number}${x.pending?" (رقم مؤقت)":""}${x.status=="converted"?' <span class="sm">(اتحول لفاتورة)</span>':""}<div class="sm">${x.q_date} - إلى: ${esc(x.to_name||"")}</div></td><td>${num(x.total)}</td><td><button class="b g" data-v="${x.id}">عرض / PDF</button></td></tr>`).join("")||"<tr><td>مفيش عروض أسعار لسه</td></tr>"}</table></div>`);
-  $("#nq").onclick=()=>quoForm();document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>quoShow(b.dataset.v))}
-function quoForm(){RR=null;const itm=arSort(L.items,"name"),lines=[];
-  V(`<div class="card"><h3>عرض سعر جديد</h3><label>من (اسم شركتك)</label><input id="fr" value="${esc(cfg.company)}"><label>إلى (اسم الشركة المرسل لها العرض)</label><input id="to" list="cl" placeholder="اسم الشركة"><datalist id="cl">${L.customers.map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist>
+function quoList(){RR=quoList;const d=[...L.quotes].sort(tDesc).slice(0,150),dks=drKeys("quo");
+  V(`${dks.map(k=>`<div class="card" style="background:#fff7e0;border-right:4px solid #e0a800"><b>عرض سعر مفتوح ومش محفوظ</b><div class="sm">${esc(drName(DR[k]))}</div><div class="row" style="margin-top:6px"><button class="b ok" data-r="quo">كمّل العرض</button><button class="b g" data-rd="quo">مسح المسودة</button></div></div>`).join("")}<div class="row" style="margin-bottom:10px"><button class="b ok" id="nq">+ عرض سعر جديد</button></div><div class="card"><table>${d.map(x=>`<tr><td>${x.pending?"⏳ ":""}عرض ${x.number}${x.pending?" (رقم مؤقت)":""}${x.status=="converted"?' <span class="sm">(اتحول لفاتورة)</span>':""}<div class="sm">${x.q_date} - إلى: ${esc(x.to_name||"")}</div></td><td>${num(x.total)}</td><td><button class="b g" data-v="${x.id}">عرض / PDF</button></td></tr>`).join("")||"<tr><td>مفيش عروض أسعار لسه</td></tr>"}</table></div>`);
+  $("#nq").onclick=()=>quoForm();
+  const rb=document.querySelector("[data-r]");if(rb)rb.onclick=()=>quoForm();
+  const db=document.querySelector("[data-rd]");if(db)db.onclick=()=>{if(!confirm("تمسح المسودة دي؟"))return;drDrop("quo");quoList()};document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>quoShow(b.dataset.v))}
+function quoForm(){RR=null;const itm=arSort(L.items,"name"),dd=drGet("quo");
+  const lines=(dd&&dd.lines?dd.lines:[]).map(l=>({...l}));
+  const dban=dd?`<div class="card" style="background:#fff7e0;border-right:4px solid #e0a800"><b>كمّلت المسودة اللي كنت بتكتبها (${drHHMM(dd.at)})</b><div class="sm">كل حاجة زي ما سيبتها. اضغط "إلغاء" لو مش عايزها.</div></div>`:"";
+  V(`${dban}<div class="card" id="frm"><h3>عرض سعر جديد</h3><label>من (اسم شركتك)</label><input id="fr" value="${esc(cfg.company)}"><label>إلى (اسم الشركة المرسل لها العرض)</label><input id="to" list="cl" placeholder="اسم الشركة"><datalist id="cl">${L.customers.map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist>
 <div class="grid2"><div><label>التاريخ</label><input id="d" type="date" value="${today()}"></div><div><label>ساري حتى (اختياري)</label><input id="vu" type="date"></div></div><input type="file" id="pf" accept="image/*" style="display:none"><div id="ls"></div><button class="b g" id="al">+ بند</button><label>ملاحظات / شروط</label><textarea id="nt" rows="2"></textarea>
-<label>خصم (اختياري)</label><div class="grid2"><input id="dv" type="number" inputmode="decimal" min="0" placeholder="قيمة الخصم"><select id="dt"><option value="amt">جنيه</option><option value="pct">%</option></select></div><label>ضريبة % (اختياري)</label><input id="tx" type="number" inputmode="decimal" min="0" placeholder="سيبه فاضي لو مفيش ضريبة (مثلاً 14)"><div class="card" style="background:#f3f5f8;margin:6px 0"><div class="row"><span>المجموع</span><b id="sb">0</b></div><div class="row" id="dr" style="display:none"><span>الخصم</span><b id="dd">0</b></div><div class="row" id="xr" style="display:none"><span id="xl">الضريبة</span><b id="xd">0</b></div><div class="row"><h3 style="margin:4px 0">الإجمالي: <span id="tt">0</span></h3></div></div><div class="err" id="er"></div><div class="row"><button class="b ok" id="sv">حفظ عرض السعر</button><button class="b g" id="cn">إلغاء</button></div></div>`);
-  lineEditor(lines,itm,"sale",null,true);$("#cn").onclick=quoList;
+<label>خصم (اختياري)</label><div class="grid2"><input id="dv" type="number" inputmode="decimal" min="0" placeholder="قيمة الخصم"><select id="dt"><option value="amt">جنيه</option><option value="pct">%</option></select></div><label>ضريبة % (اختياري)</label><input id="tx" type="number" inputmode="decimal" min="0" placeholder="سيبه فاضي لو مفيش ضريبة (مثلاً 14)"><div class="card" style="background:#f3f5f8;margin:6px 0"><div class="row"><span>المجموع</span><b id="sb">0</b></div><div class="row" id="dr" style="display:none"><span>الخصم</span><b id="dd">0</b></div><div class="row" id="xr" style="display:none"><span id="xl">الضريبة</span><b id="xd">0</b></div><div class="row"><h3 style="margin:4px 0">الإجمالي: <span id="tt">0</span></h3></div></div><div class="err" id="er"></div><div class="row"><button class="b ok" id="sv">حفظ عرض السعر</button><button class="b g" id="lst">القائمة</button><button class="b g" id="cn">إلغاء</button></div></div>`);
+  lineEditor(lines,itm,"sale",null,true);
+  if(dd){$("#fr").value=dd.fr!=null?dd.fr:cfg.company;$("#to").value=dd.to||"";if(dd.date)$("#d").value=dd.date;$("#vu").value=dd.vu||"";$("#nt").value=dd.notes||"";if(dd.discPct){$("#dt").value="pct";$("#dv").value=dd.discPct}else if(dd.disc>0)$("#dv").value=dd.disc;if(dd.taxPct>0)$("#tx").value=dd.taxPct}
   const sub=()=>lines.reduce((s,l)=>s+(+l.qty||0)*(+l.price||0),0);
   const disc=()=>{const s=sub(),x=+$("#dv").value||0;let d=$("#dt").value=="pct"?Math.round(s*Math.min(x,100)/100*100)/100:x;return Math.max(0,Math.min(d,s))};
   const taxv=()=>{const r=Math.max(0,+$("#tx").value||0);return Math.round((sub()-disc())*r)/100};
   const upd=()=>setTimeout(()=>{const s=sub(),d=disc(),t=taxv();$("#sb").textContent=num(s);$("#dr").style.display=d>0?"flex":"none";$("#dd").textContent="- "+num(d);$("#xr").style.display=t>0?"flex":"none";$("#xl").textContent="الضريبة ("+num(+$("#tx").value||0)+"%) على "+num(s-d);$("#xd").textContent="+ "+num(t);$("#tt").textContent=num(s-d+t)},0);
-  ["#ls","#dv","#dt","#tx"].forEach(q=>["input","change","click"].forEach(ev=>$(q).addEventListener(ev,upd)));$("#al").addEventListener("click",upd);
+  ["#ls","#dv","#dt","#tx"].forEach(q=>["input","change","click"].forEach(ev=>$(q).addEventListener(ev,upd)));$("#al").addEventListener("click",upd);upd();
+  const gv=q=>{const e=$(q);return e?e.value:""};
+  const grab=()=>{const ls=lines.map((l,i)=>{const vv=(k,f)=>{const e=document.querySelector('#ls [data-i="'+i+'"][data-k="'+k+'"]');return e?e.value:(l[f]!=null?l[f]:"")};const s=document.querySelector('#ls select[data-i="'+i+'"][data-k="item"]');
+    return{item_id:s&&s.value?+s.value:(l.item_id||null),name:vv("name","name"),qty:+vv("qty","qty")||0,price:+vv("price","price")||0,image:l.image||null,auto:!!l.auto}});
+    return{fr:gv("#fr"),to:gv("#to"),date:gv("#d"),vu:gv("#vu"),notes:gv("#nt"),disc:+gv("#dv")||0,discPct:gv("#dt")=="pct"?(+gv("#dv")||0):null,taxPct:+gv("#tx")||0,lines:ls}};
+  const has=d=>!!(String(d.to||"").trim()||String(d.notes||"").trim()||d.vu||d.disc>0||d.taxPct>0||d.lines.some(l=>String(l.name||"").trim()));
+  drBind("quo",grab,has);
+  $("#cn").onclick=()=>{if(has(grab())&&!confirm("هتمسح المسودة اللي كتبتها؟ مش هتلاقيها تاني."))return;drDrop("quo");quoList()};
+  $("#lst").onclick=()=>{const d=grab();if(has(d))drPut("quo",d);quoList()};
   $("#sv").onclick=async()=>{const ls=lines.filter(l=>l.name.trim()&&l.qty>0);if(!$("#to").value.trim())return $("#er").textContent="اكتب اسم الشركة المرسل لها";if(!ls.length)return $("#er").textContent="ضيف بند واحد على الأقل";
-    $("#sv").disabled=true;try{const id=await quoAdd({to:$("#to").value.trim(),from:$("#fr").value.trim(),date:$("#d").value,valid:$("#vu").value,notes:$("#nt").value,lines:ls,disc:disc(),pct:$("#dt").value=="pct"&&disc()>0?+$("#dv").value:null,tax:taxv(),taxpct:taxv()>0?+$("#tx").value:null});toast("تم الحفظ");quoShow(id)}catch(e){$("#sv").disabled=false;$("#er").textContent=errTxt(e)}}}
+    $("#sv").disabled=true;try{const id=await quoAdd({to:$("#to").value.trim(),from:$("#fr").value.trim(),date:$("#d").value,valid:$("#vu").value,notes:$("#nt").value,lines:ls,disc:disc(),pct:$("#dt").value=="pct"&&disc()>0?+$("#dv").value:null,tax:taxv(),taxpct:taxv()>0?+$("#tx").value:null});drDrop("quo");toast("تم الحفظ");quoShow(id)}catch(e){$("#sv").disabled=false;$("#er").textContent=errTxt(e)}}}
 function quoShow(id){RR=null;const q=byId(L.quotes,id);if(!q){toast("عرض السعر مش موجود");return quoList()}
   const hasImg=q.lines.some(l=>l.image);const rows=q.lines.map((l,i)=>`<tr><td>${i+1}</td><td style="text-align:right">${esc(l.name)}</td><td>${num(l.qty)}</td><td>${num(l.price)}</td><td>${num(l.qty*l.price)}</td>${hasImg?`<td>${l.image?`<img src="${l.image}" style="width:64px;height:64px;object-fit:contain">`:""}</td>`:""}</tr>`).join("");
   const dp=s=>String(s).split("-").reverse().join("/");
@@ -569,4 +619,4 @@ async function restore(){const f=$("#rf").files[0];if(!f)return toast("اختا�
 init();
 
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{}))}
-</script><div style='text-align:center;color:#999;font-size:11px;padding:6px'>إصدار 9</div></body></html>
+</script><div style='text-align:center;color:#999;font-size:11px;padding:6px'>إصدار 10</div></body></html>
