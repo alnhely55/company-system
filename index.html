@@ -47,7 +47,7 @@ const uuid=()=>(crypto.randomUUID?crypto.randomUUID():"u"+Date.now()+Math.random
 let _t=0;const tmpId=()=>-(Date.now()*100+(++_t%100));
 const byId=(a,id)=>a.find(x=>x.id==id);
 /* every invoice/quote always has a lines array, even one saved by an older version */
-const arrLines=x=>Array.isArray(x)?x.filter(l=>l&&typeof l=="object").map(l=>Object.assign({item_id:l.item_id??null,name:String(l.name??""),qty:+l.qty||0,price:+l.price||0},(l.image?{image:l.image}:{}))):[];
+const arrLines=x=>Array.isArray(x)?x.filter(l=>l&&typeof l=="object").map(l=>Object.assign({item_id:l.item_id??null,name:String(l.name??""),qty:+l.qty||0,price:+l.price||0},(l.image?{image:l.image}:{}),(l.factory?{factory:true}:{}))):[];
 function normAll(){if(!L)return;L.invoices=(L.invoices||[]).map(x=>({...x,lines:arrLines(x.lines)}));L.quotes=(L.quotes||[]).map(x=>({...x,lines:arrLines(x.lines)}))}
 const findInv=e=>{if(!e)return null;let x=byId(L.invoices,e.id);if(!x&&e.id!=null&&TMAP[e.id]!=null)x=byId(L.invoices,TMAP[e.id]);if(!x&&e.uid)x=L.invoices.find(y=>y.client_uid==e.uid);return x||null};
 const findQuo=e=>{if(!e)return null;let x=byId(L.quotes,e.id);if(!x&&e.id!=null&&TMAP[e.id]!=null)x=byId(L.quotes,TMAP[e.id]);return x||null};
